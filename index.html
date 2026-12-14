@@ -1,0 +1,2480 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Mooshimeter</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101619;
+      --panel: #192226;
+      --well: #0d171a;
+      --line: #36494d;
+      --text: #e4eeec;
+      --muted: #abc0bd;
+      --ch1: #82e1c1;
+      --ch2: #8cc5ff;
+      --math: #f1cb87;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+      background: var(--bg);
+      color: var(--text);
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { width: min(100%, 77rem); margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+    header {
+      border-block: 1px solid var(--line);
+      padding: 1.2rem 0;
+      margin-bottom: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: .85rem 1.5rem;
+    }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(1.9rem, 5vw, 3rem); line-height: 1; letter-spacing: -.055em; }
+    h2 { font-size: 1.16rem; }
+    h3 { font-size: .95rem; }
+    .muted { color: var(--muted); }
+    section, article {
+      padding: clamp(.85rem, 2vw, 1.25rem);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: .65rem;
+    }
+    main > section, main > .instruments, main > details { margin-bottom: 1rem; }
+    .bar, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+    .bar { justify-content: space-between; }
+    #status { font-size: .94rem; }
+    #status[data-kind="error"], #measurement-message[data-kind="error"] { color: #ffb2a5; }
+    #status[data-kind="ready"] { color: var(--ch1); }
+    #diagnostic { margin-top: .55rem; overflow-wrap: anywhere; }
+    button, select {
+      min-height: 2.4rem;
+      border: 1px solid #718681;
+      border-radius: .35rem;
+      background: #223135;
+      color: inherit;
+      font: inherit;
+      font-size: .9rem;
+    }
+    button { padding: .4rem .75rem; cursor: pointer; }
+    select { padding: .35rem .6rem; max-width: 100%; width: 100%; }
+    button.primary, button[aria-pressed="true"] { background: var(--ch1); color: #102c23; border-color: var(--ch1); font-weight: 650; }
+    button:disabled, select:disabled { opacity: .48; cursor: default; }
+    :is(button, select, summary, pre):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+    .instruments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+    .instrument { --accent: var(--ch1); display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
+    .instrument.ch2 { --accent: var(--ch2); }
+    .instrument.math { --accent: var(--math); }
+    .math-setting { margin-top: .7rem; }
+    .instrument h2 { color: var(--accent); font-size: .92rem; }
+    .digits {
+      background: var(--well);
+      border: 1px solid var(--line);
+      border-radius: .4rem;
+      padding: .55rem .65rem;
+      margin: .7rem 0 .5rem;
+      display: flex;
+      align-items: baseline;
+      column-gap: .45rem;
+      min-height: 4.75rem;
+      color: var(--accent);
+    }
+    .digits span {
+      font: 650 clamp(1.05rem, 10cqi, 2.7rem)/1.2 var(--mono);
+      font-variant-numeric: tabular-nums;
+      white-space: pre;
+      min-inline-size: 9ch;
+    }
+    .digits small { font: clamp(.8rem, 4cqi, 1.04rem) var(--mono); min-inline-size: 2.5ch; white-space: nowrap; }
+    .digits [data-quality="stale"], .digits [data-quality="invalid"], .digits [data-quality="unavailable"] { color: var(--muted); }
+    .channel-meta { min-height: 1.4rem; color: var(--muted); font-size: .84rem; }
+    .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: .5rem; margin-top: .7rem; }
+    label { min-width: 0; color: var(--muted); font-size: .82rem; display: grid; gap: .25rem; }
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .sampling { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem 1.1rem; }
+    .sampling h2 { align-self: center; margin-right: .5rem; }
+    .sampling label { width: min(10rem, 100%); }
+    #measurement-message { margin-top: .55rem; color: var(--muted); font-size: .86rem; }
+    .smoothing { max-width: 12rem; margin-top: .65rem; }
+    #measurement-message:empty { display: none; }
+    #plot-wrap {
+      position: relative;
+      margin: .8rem 0;
+      width: 100%;
+      height: clamp(15rem, 38vw, 25rem);
+      border: 1px solid var(--line);
+      border-radius: .4rem;
+      background: var(--well);
+      overflow: hidden;
+    }
+    #plot { display: block; width: 100%; height: 100%; }
+    #plot-hover {
+      position: absolute;
+      z-index: 1;
+      pointer-events: none;
+      max-width: calc(100% - 12px);
+      padding: .35rem .55rem;
+      border: 1px solid var(--line);
+      border-radius: .35rem;
+      background: var(--panel);
+      color: var(--text);
+      white-space: pre-line;
+      font: .79rem/1.4 var(--mono);
+    }
+    .chart-controls { align-items: flex-start; }
+    .stats-wrap { overflow: auto; margin-top: 1.2rem; }
+    table { border-collapse: collapse; table-layout: fixed; width: 100%; min-width: 32rem; text-align: left; font-size: .86rem; font-variant-numeric: tabular-nums; }
+    caption { font-weight: 650; text-align: left; margin-bottom: .32rem; }
+    th, td { padding: .35rem .55rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; }
+    th:not(:first-child) { text-align: right; }
+    td.numeric { text-align: right; font-family: var(--mono); white-space: pre; }
+    details { border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); }
+    details > section { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+    summary { padding: .8rem 1.25rem; cursor: pointer; font-weight: 650; border-radius: .65rem; }
+    #summary { margin-top: .45rem; }
+    pre { white-space: pre; overflow: auto; max-height: 62vh; background: var(--well); padding: .9rem; border-radius: .4rem; color: #d0e5e1; font-family: var(--mono); }
+    @media (max-width: 56rem) {
+      .instruments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .instrument.math { grid-column: 1 / -1; }
+      .instrument.math .digits { min-height: 0; }
+    }
+    @media (max-width: 39rem) {
+      .instruments { grid-template-columns: minmax(0, 1fr); }
+      .settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+      #plot-wrap { height: 16rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Mooshimeter</h1>
+      <div class="actions" aria-label="Connection controls">
+        <button id="connect" class="primary" disabled>Connect</button>
+        <button id="by-name" disabled>Connect by name</button>
+        <button id="disconnect" hidden>Disconnect</button>
+      </div>
+    </header>
+    <section aria-labelledby="connection" class="connection">
+      <div class="bar">
+        <div>
+          <h2 id="connection">Connection</h2>
+          <p id="status" role="status">Checking browser support…</p>
+        </div>
+        <button id="start-live" class="primary" disabled>Start live</button>
+      </div>
+      <p id="diagnostic" class="muted" hidden></p>
+    </section>
+
+    <div class="instruments" id="instruments" aria-label="Meter readings">
+      <article class="instrument ch1" aria-labelledby="ch1-heading">
+        <h2 id="ch1-heading">Channel 1</h2>
+        <div class="digits" aria-label="Channel 1 reading"><span id="ch1-value">    —</span><small id="ch1-unit"></small></div>
+        <p class="channel-meta" id="ch1-meta">Awaiting measurement</p>
+        <div class="settings">
+          <label>Mode <select id="ch1-mode" disabled><option>—</option></select></label>
+          <label>Range <select id="ch1-range" disabled><option>—</option></select></label>
+          <button id="ch1-zero" type="button" aria-label="Zero channel 1" aria-pressed="false" disabled>Zero</button>
+        </div>
+      </article>
+      <article class="instrument ch2" aria-labelledby="ch2-heading">
+        <h2 id="ch2-heading">Channel 2</h2>
+        <div class="digits" aria-label="Channel 2 reading"><span id="ch2-value">    —</span><small id="ch2-unit"></small></div>
+        <p class="channel-meta" id="ch2-meta">Awaiting measurement</p>
+        <div class="settings">
+          <label>Mode <select id="ch2-mode" disabled><option>—</option></select></label>
+          <label>Range <select id="ch2-range" disabled><option>—</option></select></label>
+          <button id="ch2-zero" type="button" aria-label="Zero channel 2" aria-pressed="false" disabled>Zero</button>
+        </div>
+      </article>
+      <article class="instrument math" aria-labelledby="math-heading">
+        <h2 id="math-heading">Math</h2>
+        <div class="digits" aria-label="Math reading"><span id="math-value">    —</span><small id="math-unit">W</small></div>
+        <p class="channel-meta" id="math-meta">Requires current on CH1 and voltage on CH2.</p>
+        <label class="math-setting">Math options <select id="math-mode" aria-describedby="math-meta"></select></label>
+      </article>
+    </div>
+
+    <section aria-labelledby="sampling-heading">
+      <fieldset id="meter-controls" aria-labelledby="sampling-heading" disabled>
+        <div class="sampling">
+          <h2 id="sampling-heading">Sampling</h2>
+          <label>Sample rate <select id="sample-rate" disabled><option>—</option></select></label>
+          <label>Buffer depth <select id="sample-depth" disabled><option>—</option></select></label>
+          <button id="continuity-sound" type="button" aria-pressed="false" disabled>Continuity sound</button>
+        </div>
+      </fieldset>
+      <p id="measurement-message" role="status"></p>
+      <label class="smoothing">Display smoothing
+        <select id="smoothing">
+          <option value="off">Off</option>
+          <option value="light">Light (250 ms)</option>
+          <option value="strong">Strong (1 s)</option>
+        </select>
+      </label>
+    </section>
+
+    <section aria-labelledby="chart-heading">
+      <div class="bar">
+        <h2 id="chart-heading">Measurements</h2>
+        <div class="actions" role="group" aria-label="Chart view">
+          <button id="view-strip" aria-pressed="true">Strip chart</button>
+          <button id="view-waveform" aria-pressed="false">Waveform</button>
+          <button id="capture" disabled>Capture</button>
+        </div>
+      </div>
+      <div id="plot-wrap">
+        <canvas id="plot" role="img" aria-label="Chart of recorded meter measurements">Chart unavailable. Measurement statistics follow.</canvas>
+        <div id="plot-hover" aria-hidden="true" hidden></div>
+      </div>
+      <div class="bar chart-controls">
+        <div class="actions" role="group" aria-label="Chart controls">
+          <button id="hold" aria-pressed="false">Hold</button>
+          <button id="clear">Clear chart</button>
+        </div>
+        <div class="actions" role="group" aria-label="Recording controls">
+          <button id="record" aria-pressed="false" disabled>Record</button>
+          <button id="export-csv" disabled>Download CSV</button>
+        </div>
+      </div>
+      <div class="stats-wrap">
+        <table>
+          <caption>Measurement statistics</caption>
+          <thead><tr><th scope="col">Signal</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Average</th><th scope="col">Samples</th></tr></thead>
+          <tbody id="stats"><tr><td colspan="5">Awaiting measurements</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <details id="config-tree">
+      <summary id="tree-heading">Config Tree</summary>
+      <section aria-labelledby="tree-heading">
+        <div class="bar">
+          <p id="summary" class="muted">Connect a meter to load its configuration schema.</p>
+          <button id="download" disabled>Download JSON</button>
+        </div>
+        <pre id="tree" aria-label="Configuration nodes" tabindex="0" hidden></pre>
+      </section>
+    </details>
+    <noscript>Enable JavaScript to connect to the meter.</noscript>
+  </main>
+  <script type="module">
+const { MooshimeterProtocol, NODE_TYPES, formatCrc } = (() => {
+const NODE_TYPES = Object.freeze([
+  'PLAIN', 'LINK', 'CHOOSER', 'U8', 'U16', 'U32', 'S8', 'S16', 'S32', 'STR', 'BIN', 'FLT',
+]);
+
+const BOOTSTRAP = new Map([
+  [0, { path: 'ADMIN:CRC32', type: 5 }],
+  [1, { path: 'ADMIN:TREE', type: 10 }],
+  [2, { path: 'ADMIN:DIAGNOSTIC', type: 9 }],
+]);
+const MAX_TREE_BYTES = 256 * 1024;
+const MAX_TREE_NODES = 4096;
+const MAX_DEPTH = 48;
+const MAX_FRAGMENT_BYTES = 20;
+// One maximum-length record plus room for the next fragment.
+const MAX_BUFFER_BYTES = 3 + 0xffff + MAX_FRAGMENT_BYTES - 1;
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function isAscii(bytes) {
+  return bytes.every(byte => byte <= 0x7f);
+}
+
+function ascii(bytes) {
+  // The wire length is at most UINT16_MAX. Decode without spreading the byte array.
+  return new TextDecoder().decode(bytes);
+}
+
+function parseConfigTree(bytes) {
+  if (bytes.length > MAX_TREE_BYTES) {
+    throw new Error('Config Tree exceeds the decompressed size limit.');
+  }
+
+  let cursor = 0;
+  let nextId = 0;
+  const nodes = [];
+  const paths = new Map();
+
+  function readNode(parent, depth) {
+    if (depth > MAX_DEPTH || nodes.length >= MAX_TREE_NODES) {
+      throw new Error('Config Tree exceeds the depth or node limit.');
+    }
+    if (bytes.length - cursor < 3) throw new Error('Truncated Config Tree node.');
+    const type = bytes[cursor++];
+    const nameLength = bytes[cursor++];
+    if (type >= NODE_TYPES.length) throw new Error('Unknown Config Tree node type.');
+    if (bytes.length - cursor <= nameLength) throw new Error('Truncated Config Tree name.');
+    const nameBytes = bytes.subarray(cursor, cursor + nameLength);
+    if (!nameBytes.every(byte => byte >= 0x20 && byte < 0x7f)) {
+      throw new Error('Config Tree node name is not printable ASCII.');
+    }
+    const name = ascii(nameBytes);
+    cursor += nameLength;
+    const children = bytes[cursor++];
+    if (depth === 0 ? type !== 0 || name !== '' : !name || (type !== 1 && name.includes(':'))) {
+      throw new Error('Invalid Config Tree root or node name.');
+    }
+    const path = parent ? parent + ':' + name : name;
+    if (paths.has(path)) throw new Error('Duplicate Config Tree path: ' + path);
+    const id = type >= 2 ? nextId++ : null;
+    if (nextId > 128) throw new Error('Config Tree contains more than 128 coded nodes.');
+    const node = { id, type, name, path, depth };
+    paths.set(path, node);
+    nodes.push(node);
+    for (let i = 0; i < children; i++) readNode(path, depth + 1);
+  }
+
+  readNode('', 0);
+  if (cursor !== bytes.length) throw new Error('Trailing bytes after Config Tree.');
+  for (const [id, definition] of BOOTSTRAP) {
+    const node = paths.get(definition.path);
+    if (node?.id !== id || node.type !== definition.type) {
+      throw new Error('Unexpected Config Tree bootstrap node: ' + definition.path);
+    }
+  }
+  for (const node of nodes) {
+    if (node.type !== 1) continue;
+    const seen = new Set();
+    let target = node;
+    while (target.type === 1) {
+      if (seen.has(target)) throw new Error('Cyclic Config Tree link: ' + node.path);
+      seen.add(target);
+      target = paths.get(target.name);
+      if (!target) throw new Error('Unresolved Config Tree link: ' + node.path);
+    }
+  }
+  return nodes;
+}
+
+function decodeRecord(bytes, nodesById) {
+  if (!bytes.length) return null;
+  const id = bytes[0];
+  const node = nodesById.get(id);
+  if (!node) throw new Error('Unrecognized meter opcode 0x' + id.toString(16).padStart(2, '0') + '.');
+
+  const { type } = node;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (type === 9 || type === 10) {
+    if (bytes.length < 3) return null;
+    const length = 3 + view.getUint16(1, true);
+    if (bytes.length < length) return null;
+    const raw = bytes.slice(3, length);
+    return { id, length, value: type === 9 && isAscii(raw) ? ascii(raw) : raw };
+  }
+
+  const lengths = [0, 0, 2, 2, 3, 5, 2, 3, 5, 0, 0, 5];
+  const length = lengths[type];
+  if (!length) throw new Error('Invalid wire type for meter opcode ' + id + '.');
+  if (bytes.length < length) return null;
+  let value;
+  switch (type) {
+    case 2:
+    case 3: value = view.getUint8(1); break;
+    case 4: value = view.getUint16(1, true); break;
+    case 5: value = view.getUint32(1, true); break;
+    case 6: value = view.getInt8(1); break;
+    case 7: value = view.getInt16(1, true); break;
+    case 8: value = view.getInt32(1, true); break;
+    case 11: value = view.getFloat32(1, true); break;
+  }
+  return { id, length, value };
+}
+
+const WRITABLE_NUMERIC_TYPES = new Map([
+  [2, [1, 'setUint8', 0, 255]],
+  [3, [1, 'setUint8', 0, 255]],
+  [4, [2, 'setUint16', 0, 0xffff]],
+  [5, [4, 'setUint32', 0, 0xffffffff]],
+  [6, [1, 'setInt8', -128, 127]],
+  [7, [2, 'setInt16', -32768, 32767]],
+  [8, [4, 'setInt32', -2147483648, 2147483647]],
+  [11, [4, 'setFloat32']],
+]);
+
+function encodeWrite(node, value) {
+  const format = WRITABLE_NUMERIC_TYPES.get(node.type);
+  if (!format) throw new Error('Writes are unsupported for ' + node.path + '.');
+  const [size, method, min, max] = format;
+  const wireValue = node.type === 11 ? Math.fround(value) : value;
+  if (typeof value !== 'number' || !Number.isFinite(wireValue) ||
+      (min !== undefined && (!Number.isInteger(value) || value < min || value > max))) {
+    throw new Error('Invalid value for ' + node.path + '.');
+  }
+  const command = new Uint8Array(size + 1);
+  command[0] = node.id | 0x80;
+  new DataView(command.buffer)[method](1, wireValue, true);
+  return { command, wireValue };
+}
+
+async function inflateTree(compressedBytes) {
+  const stream = new Blob([compressedBytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const reader = stream.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > MAX_TREE_BYTES) {
+        await reader.cancel();
+        throw new Error('Decompressed size limit exceeded.');
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    throw new Error('Could not decompress Config Tree: ' + error.message, { cause: error });
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+}
+
+class MooshimeterProtocol {
+  #nodesById = BOOTSTRAP;
+  #nodesByPath;
+  #buffer = new Uint8Array(MAX_BUFFER_BYTES);
+  #start = 0;
+  #end = 0;
+  #nextIncoming;
+  #nextOutgoing = 0;
+  #paused = false;
+  #started = false;
+  #ready = false;
+  #pending = null;
+  #failure = null;
+  #operations = Promise.resolve();
+
+  constructor({ writeFragment, onDiagnostic = () => {}, onRecord = () => {}, onError = () => {}, timeoutMs }) {
+    this.writeFragment = writeFragment;
+    this.onDiagnostic = onDiagnostic;
+    this.onRecord = onRecord;
+    this.onError = onError;
+    this.treeTimeout = timeoutMs ?? 10000;
+    this.echoTimeout = timeoutMs ?? 5000;
+  }
+
+  async handshake() {
+    if (this.#started) throw new Error('Start a new protocol session to request another Config Tree.');
+    this.#started = true;
+    try {
+      const compressedBytes = await this.#exchange(Uint8Array.of(1), 1, this.treeTimeout, 'Config Tree');
+      const nodes = parseConfigTree(await inflateTree(compressedBytes));
+      if (this.#failure) throw this.#failure;
+      this.#nodesById = new Map(nodes.filter(node => node.id !== null).map(node => [node.id, node]));
+      this.#nodesByPath = new Map([...this.#nodesById.values()].map(node => [node.path, node]));
+      this.#paused = false;
+      this.#drain();
+      const crc = crc32(compressedBytes);
+      const command = Uint8Array.of(0x80, 0, 0, 0, 0);
+      new DataView(command.buffer).setUint32(1, crc, true);
+      const echoed = await this.#exchange(command, 0, this.echoTimeout, 'CRC32 echo');
+      if (echoed !== crc) {
+        throw new Error('Meter CRC32 echo mismatch: expected ' + formatCrc(crc) + ', received ' + formatCrc(echoed) + '.');
+      }
+      if (this.#failure) throw this.#failure;
+      this.#ready = true;
+      return { crc, nodes, compressedBytes };
+    } catch (error) {
+      this.close(error);
+      throw this.#failure;
+    }
+  }
+
+  async read(path) {
+    const node = this.#resolvePath(path);
+    return this.#enqueue(Uint8Array.of(node.id), node);
+  }
+
+  async write(path, value) {
+    const node = this.#resolvePath(path);
+    const { command, wireValue } = encodeWrite(node, value);
+    return this.#enqueue(command, node, wireValue);
+  }
+
+  #resolvePath(path) {
+    if (this.#failure) throw this.#failure;
+    if (!this.#ready) throw new Error('The meter Config Tree is not verified.');
+    const node = this.#nodesByPath.get(path);
+    if (!node) throw new Error('Unknown or non-addressable meter setting: ' + path + '.');
+    return node;
+  }
+
+  #enqueue(command, node, expectedValue) {
+    const operation = this.#operations.then(async () => {
+      const value = await this.#exchange(command, node.id, this.echoTimeout, node.path);
+      if (expectedValue !== undefined && value !== expectedValue) {
+        throw new Error('The meter did not confirm the requested value for ' + node.path + '.');
+      }
+      return value;
+    });
+    this.#operations = operation.catch(error => {
+      if (this.#failure) return;
+      this.close(error);
+      this.onError(error);
+    });
+    return operation;
+  }
+
+  pushFragment(bytes) {
+    if (this.#failure) return;
+    try {
+      if (bytes.length < 2 || bytes.length > MAX_FRAGMENT_BYTES) {
+        throw new Error('Invalid BLE fragment length: ' + bytes.length + '.');
+      }
+      const sequence = bytes[0];
+      if (this.#nextIncoming !== undefined && sequence !== this.#nextIncoming) {
+        throw new Error('BLE sequence gap: expected ' + this.#nextIncoming + ', received ' + sequence + '.');
+      }
+      this.#nextIncoming = (sequence + 1) & 0xff;
+      if (this.#end + bytes.length - 1 > this.#buffer.length) {
+        this.#buffer.copyWithin(0, this.#start, this.#end);
+        this.#end -= this.#start;
+        this.#start = 0;
+      }
+      if (this.#end + bytes.length - 1 > this.#buffer.length) {
+        throw new Error('Meter stream exceeded its receive buffer limit.');
+      }
+      this.#buffer.set(bytes.subarray(1), this.#end);
+      this.#end += bytes.length - 1;
+      this.#drain();
+    } catch (error) {
+      this.close(error);
+      this.onError(error);
+    }
+  }
+
+  close(error = new Error('Meter session cancelled.')) {
+    if (this.#failure) return;
+    this.#failure = error;
+    this.#start = this.#end = 0;
+    this.#pending?.fail(error);
+  }
+
+  #exchange(command, expected, timeout, label) {
+    if (this.#failure) return Promise.reject(this.#failure);
+    const fragment = Uint8Array.of(this.#nextOutgoing, ...command);
+    this.#nextOutgoing = (this.#nextOutgoing + 1) & 0xff;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => fail(new Error('Timed out waiting for ' + label + '.')), timeout);
+      let sent = false;
+      let response;
+      let settled = false;
+
+      const finish = (callback, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.#pending = null;
+        callback(value);
+      };
+      const fail = error => finish(reject, error);
+      const complete = () => {
+        if (sent && response !== undefined) finish(resolve, response);
+      };
+      this.#pending = {
+        expected,
+        receive: value => {
+          if (response !== undefined) return;
+          response = value;
+          complete();
+        },
+        fail,
+      };
+      // Register the response first because some GATT stacks deliver the notification before the write resolves.
+      Promise.resolve().then(() => {
+        if (this.#failure) throw this.#failure;
+        return this.writeFragment(fragment);
+      }).then(() => {
+        sent = true;
+        complete();
+      }, fail);
+    });
+  }
+
+  #drain() {
+    while (!this.#paused && !this.#failure && this.#start < this.#end) {
+      const record = decodeRecord(this.#buffer.subarray(this.#start, this.#end), this.#nodesById);
+      if (!record) break;
+      this.#start += record.length;
+      if (record.id === 2) this.onDiagnostic(record.value);
+      if (this.#ready && record.id > 2) {
+        this.onRecord(this.#nodesById.get(record.id).path, record.value);
+      }
+      if (record.id === this.#pending?.expected) {
+        if (record.id === 1) this.#paused = true;
+        this.#pending.receive(record.value);
+      }
+    }
+    if (this.#start === this.#end) this.#start = this.#end = 0;
+  }
+}
+
+function formatCrc(value) {
+  return '0x' + value.toString(16).toUpperCase().padStart(8, '0');
+}
+
+return { MooshimeterProtocol, NODE_TYPES, formatCrc };
+})();
+const { WebBleTransport } = (() => {
+const METER_SERVICE = '1bc5ffa0-0200-62ab-e411-f254e005dbd4';
+const METER_SERIN = '1bc5ffa1-0200-62ab-e411-f254e005dbd4';
+const METER_SEROUT = '1bc5ffa2-0200-62ab-e411-f254e005dbd4';
+
+const owners = new WeakMap();
+
+class WebBleTransport {
+  #device;
+  #writer;
+  #reader;
+  #write;
+  #closed = false;
+  #cancelConnect;
+  #operations = Promise.resolve();
+
+  constructor({ onFragment, onDisconnect }) {
+    this.onFragment = onFragment;
+    this.onDisconnect = onDisconnect;
+  }
+
+  static requestDevice(bluetooth, { byName = false } = {}) {
+    return bluetooth.requestDevice(byName ? {
+      filters: [{ namePrefix: 'Mooshimeter' }],
+      optionalServices: [METER_SERVICE],
+    } : { filters: [{ services: [METER_SERVICE] }] });
+  }
+
+  async connect(device) {
+    if (this.#closed || this.#device) throw new Error('Create a new transport session before connecting.');
+    if (!device.gatt) throw new Error('The selected device does not expose a Bluetooth GATT server.');
+    if (owners.has(device)) throw new Error('A connection to this device is already in progress.');
+    this.#device = device;
+    owners.set(device, this);
+    device.addEventListener('gattserverdisconnected', this.#handleDisconnect);
+    const cancelled = new Promise((_, reject) => {
+      this.#cancelConnect = reject;
+    });
+    const timer = setTimeout(() => {
+      this.close(new Error('Timed out connecting to the meter or discovering its GATT characteristics.'));
+    }, 15000);
+    try {
+      await Promise.race([this.#discover(device), cancelled]);
+    } catch (error) {
+      this.close(error);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      this.#cancelConnect = undefined;
+    }
+  }
+
+  async #discover(device) {
+    const server = await device.gatt.connect();
+    if (this.#closed) {
+      // A connect operation can finish after it was cancelled.
+      if (!owners.has(device) && server.connected) server.disconnect();
+      this.#requireOpen();
+    }
+    let service;
+    try {
+      service = await server.getPrimaryService(METER_SERVICE);
+    } catch (error) {
+      if (error.name !== 'NotFoundError') throw error;
+      throw new Error('Mooshimeter service not found. Check that the meter is running application firmware.', {
+        cause: error,
+      });
+    }
+    this.#requireOpen();
+    try {
+      this.#writer = await service.getCharacteristic(METER_SERIN);
+      this.#requireOpen();
+      this.#reader = await service.getCharacteristic(METER_SEROUT);
+    } catch (error) {
+      if (error.name !== 'NotFoundError') throw error;
+      throw new Error('The meter is missing its Config Tree characteristics. Check its firmware version.', {
+        cause: error,
+      });
+    }
+    this.#requireOpen();
+
+    if (this.#writer.properties.write && typeof this.#writer.writeValueWithResponse === 'function') {
+      this.#write = bytes => this.#writer.writeValueWithResponse(bytes);
+    } else if (this.#writer.properties.writeWithoutResponse &&
+               typeof this.#writer.writeValueWithoutResponse === 'function') {
+      this.#write = bytes => this.#writer.writeValueWithoutResponse(bytes);
+    } else {
+      throw new Error('No supported GATT write method is available for METER_SERIN.');
+    }
+    if (!this.#reader.properties.notify) {
+      throw new Error('The meter does not advertise notifications on METER_SEROUT.');
+    }
+    this.#reader.addEventListener('characteristicvaluechanged', this.#handleNotification);
+    await this.#reader.startNotifications();
+    this.#requireOpen();
+  }
+
+  writeFragment(bytes) {
+    if (bytes.length < 2 || bytes.length > 20) {
+      return Promise.reject(new Error('A meter BLE fragment must contain 2 to 20 bytes.'));
+    }
+    const operation = this.#operations.then(() => {
+      this.#requireOpen();
+      if (!this.#write) throw new Error('The meter GATT characteristics are not ready.');
+      return this.#write(bytes);
+    });
+    this.#operations = operation.catch(error => this.close(error));
+    return operation;
+  }
+
+  close(error = new Error('Bluetooth connection cancelled.')) {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#cancelConnect?.(error);
+    this.#reader?.removeEventListener('characteristicvaluechanged', this.#handleNotification);
+    if (!this.#device) return;
+    this.#device.removeEventListener('gattserverdisconnected', this.#handleDisconnect);
+    if (owners.get(this.#device) === this) {
+      owners.delete(this.#device);
+      if (this.#device.gatt.connected) this.#device.gatt.disconnect();
+    }
+  }
+
+  #requireOpen() {
+    if (this.#closed || !this.#device?.gatt.connected) {
+      throw new Error('The meter Bluetooth connection is closed.');
+    }
+  }
+
+  #handleDisconnect = () => {
+    if (this.#closed) return;
+    const error = new Error('The meter disconnected. Reconnect to request a fresh Config Tree.');
+    this.close(error);
+    this.onDisconnect(error);
+  };
+
+  #handleNotification = event => {
+    const value = event.target.value;
+    if (this.#closed || !value) return;
+    const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    this.onFragment(bytes.slice());
+  };
+}
+
+return { WebBleTransport };
+})();
+const { MATH_OPTIONS, calculateMath, mathRequirement } = (() => {
+const MATH_OPTIONS = Object.freeze({
+  'real-power': { label: 'Real Power', unit: 'W' },
+  'apparent-power': { label: 'Apparent Power', unit: 'VA' },
+  'power-factor': { label: 'Power Factor', unit: '' },
+  'thermocouple-k': { label: 'Thermocouple K', unit: '°C' },
+});
+
+const isVoltage = mode => /^(voltage|aux)-(ac|dc)$/.test(mode);
+const isCurrent = mode => /^current-(ac|dc)$/.test(mode);
+
+function mathRequirement(mode, ch1, ch2, { hasRealPower, hasOffset }) {
+  if (mode === 'thermocouple-k') {
+    if (ch1 !== 'aux-dc' || ch2 !== 'temperature') {
+      return 'Set CH1 to Auxiliary voltage DC and CH2 to Internal temperature.';
+    }
+  } else {
+    if (mode !== 'apparent-power' && !hasRealPower) return 'Real power is unavailable on this firmware.';
+    if (!isCurrent(ch1) || !isVoltage(ch2)) return 'Requires current on CH1 and voltage on CH2.';
+    if (mode !== 'real-power' && ch1.slice(-2) !== ch2.slice(-2)) {
+      return 'Use matching AC or DC modes on both channels.';
+    }
+  }
+  if (mode !== 'real-power' && hasOffset) return 'Clear relative zero on both channels.';
+  return '';
+}
+
+// NIST Monograph 175, §7.3, Type K reference function in millivolts.
+// https://nvlpubs.nist.gov/nistpubs/Legacy/MONO/nistmonograph175.pdf#page=171
+const BELOW_ZERO = [
+  0, 3.94501280250e-2, 2.36223735980e-5, -3.28589067840e-7,
+  -4.99048287770e-9, -6.75090591730e-11, -5.74103274280e-13,
+  -3.10888728940e-15, -1.04516093650e-17, -1.98892668780e-20, -1.63226974860e-23,
+];
+const ABOVE_ZERO = [
+  -1.76004136860e-2, 3.89212049750e-2, 1.85587700320e-5, -9.94575928740e-8,
+  3.18409457190e-10, -5.60728448890e-13, 5.60750590590e-16, -3.20207200030e-19,
+  9.71511471520e-23, -1.21047212750e-26,
+];
+
+function typeKMillivolts(celsius) {
+  const coefficients = celsius <= 0 ? BELOW_ZERO : ABOVE_ZERO;
+  const emf = coefficients.reduceRight((value, coefficient) => value * celsius + coefficient, 0);
+  return celsius <= 0 ? emf :
+    emf + 0.1185976 * Math.exp(-0.0001183432 * (celsius - 126.9686) ** 2);
+}
+
+function typeKCelsius(volts, referenceKelvin) {
+  let low = -270;
+  let high = 1372;
+  const reference = referenceKelvin - 273.15;
+  if (reference < low || reference > high) return null;
+  const emf = volts * 1000 + typeKMillivolts(reference);
+  if (emf < typeKMillivolts(low) || emf > typeKMillivolts(high)) return null;
+  // The forward function is monotone. Invert it after adding the cold-junction EMF.
+  for (let i = 0; i < 24; i++) {
+    const midpoint = (low + high) / 2;
+    if (typeKMillivolts(midpoint) < emf) low = midpoint;
+    else high = midpoint;
+  }
+  return (low + high) / 2;
+}
+
+function calculateMath(mode, { ch1, ch2, realPower }) {
+  if (mode === 'real-power') return Number.isFinite(realPower) ? realPower : null;
+  if (!Number.isFinite(ch1) || !Number.isFinite(ch2)) return null;
+  if (mode === 'thermocouple-k') return typeKCelsius(ch1, ch2);
+  const apparent = Math.abs(ch1 * ch2);
+  if (!Number.isFinite(apparent)) return null;
+  if (mode === 'apparent-power') return apparent;
+  if (mode !== 'power-factor' || !Number.isFinite(realPower) || apparent === 0) return null;
+  const factor = realPower / apparent;
+  // Firmware provides float32 values. Allow for rounding at unity.
+  return Math.abs(factor) <= 1 + 2 ** -20 ? Math.min(1, Math.max(-1, factor)) : null;
+}
+
+return { MATH_OPTIONS, calculateMath, mathRequirement };
+})();
+const { MeterSession } = (() => {
+
+const CHANNELS = ['CH1', 'CH2'];
+const MODES = [
+  ['current-dc', 'Current DC', 'CURRENT', 'MEAN', 'A'],
+  ['current-ac', 'Current AC', 'CURRENT', 'RMS', 'A'],
+  ['voltage-dc', 'Voltage DC', 'VOLTAGE', 'MEAN', 'V'],
+  ['voltage-ac', 'Voltage AC', 'VOLTAGE', 'RMS', 'V'],
+  ['temperature', 'Internal temperature', 'TEMP', 'MEAN', '°C'],
+  ['aux-dc', 'Auxiliary voltage DC', 'AUX_V', 'MEAN', 'V', true],
+  ['aux-ac', 'Auxiliary voltage AC', 'AUX_V', 'RMS', 'V', true],
+  ['resistance', 'Resistance', 'RESISTANCE', 'MEAN', 'Ω', true],
+  ['diode', 'Diode drop', 'DIODE', 'MEAN', 'V', true],
+  ['continuity', 'Continuity', 'DIODE', 'MEAN', 'V', true],
+].map(([value, label, mapping, analysis, unit, shared = false]) =>
+  ({ value, label, mapping, analysis, unit, shared }));
+const STALE_MIN_MS = 1000;
+const NONLINEAR = new Set(['resistance', 'diode', 'continuity']);
+
+function decodeSamples(bytes, bits, scale) {
+  if (![8, 16, 24].includes(bits) || !Number.isFinite(scale) || scale === 0) {
+    throw new Error('Unsupported waveform sample width or scale.');
+  }
+  const width = bits / 8;
+  if (!bytes.length || bytes.length % width !== 0) {
+    throw new Error('Waveform buffer has an invalid sample length.');
+  }
+  const values = new Float64Array(bytes.length / width);
+  for (let i = 0; i < values.length; i++) {
+    const offset = i * width;
+    let raw = 0;
+    for (let j = 0; j < width; j++) raw += bytes[offset + j] * 256 ** j;
+    if (raw >= 2 ** (bits - 1)) raw -= 2 ** bits;
+    values[i] = raw * scale;
+  }
+  return values;
+}
+
+class MeterSession {
+  #paths = new Map();
+  #children = new Map();
+  #settings = new Map();
+  #closed = false;
+  #busy = false;
+  #running = false;
+  #waveform = false;
+  #capture;
+  #timer;
+  #lastCommandAt = 0;
+  #revision = 0;
+  #readings = new Map();
+  #autoRanges = new Set();
+  #autoRate = false;
+  #autoDepth = false;
+  #continuity = new Set();
+  #lowSince = new Map();
+  #rangedAt = new Map();
+  #mathMode;
+  #mathInputs = new Map();
+
+  constructor({ protocol, nodes, mathMode = 'real-power', onState = () => {}, onReading = () => {},
+    onWaveform = () => {}, onError = () => {} }) {
+    this.protocol = protocol;
+    this.#mathMode = mathMode;
+    this.onState = onState;
+    this.onReading = onReading;
+    this.onWaveform = onWaveform;
+    this.onError = onError;
+    const parents = [];
+    for (const node of nodes) {
+      this.#paths.set(node.path, node);
+      if (node.depth) {
+        const parent = parents[node.depth - 1];
+        const children = this.#children.get(parent) ?? [];
+        children.push(node);
+        this.#children.set(parent, children);
+      }
+      parents[node.depth] = node.path;
+    }
+  }
+
+  async initialize() {
+    await this.#run(async () => {
+      for (const path of ['PCB_VERSION', 'SHARED', 'SAMPLING:RATE', 'SAMPLING:DEPTH', 'LOG:ON']) {
+        if (this.#paths.has(path)) await this.#read(path);
+      }
+      for (const channel of CHANNELS) await this.#readChannel(channel);
+    });
+    if (!this.#closed) this.#timer = setInterval(() => this.#tick(), 500);
+  }
+
+  start() {
+    return this.#run(async () => {
+      this.#requireNoLogging();
+      if (this.#waveform) throw new Error('Return to Live meter before starting live readings.');
+      if (this.#running) return;
+      if (!CHANNELS.every(channel => this.#paths.has(channel + ':VALUE') && this.#channelMode(channel))) {
+        throw new Error('The meter did not report a supported scalar mode for both channels.');
+      }
+      for (const channel of CHANNELS) {
+        const mode = this.#channelMode(channel);
+        if (mode && this.#chosen(channel + ':ANALYSIS') === 'BUFFER') {
+          await this.#choose(channel + ':ANALYSIS', mode.analysis);
+        }
+      }
+      await this.#trigger('CONTINUOUS');
+      this.#running = true;
+      this.#invalidate();
+    });
+  }
+
+  stop() {
+    return this.#run(async () => {
+      if (!this.#running) return;
+      if (!this.#settings.get('LOG:ON')) await this.#trigger('OFF');
+      this.#running = false;
+      this.#invalidate();
+    });
+  }
+
+  close() {
+    this.#closed = true;
+    clearInterval(this.#timer);
+    this.#capture?.finish(new Error('Waveform capture ended because the meter disconnected.'));
+  }
+
+  setMathMode(mode) {
+    if (!Object.hasOwn(MATH_OPTIONS, mode) || mode === this.#mathMode) return;
+    this.#mathMode = mode;
+    this.#resetMath();
+    this.#emitState();
+  }
+
+  receive(path, value) {
+    if (this.#closed) return;
+    if (path === 'LOG:ON') {
+      this.#settings.set(path, value);
+      if (value && this.#running) {
+        this.#running = false;
+        this.#invalidate();
+        this.#emitState();
+      }
+      return;
+    }
+    if (path.endsWith(':BUF_BPS') || path.endsWith(':BUF_LSB2NATIVE')) {
+      this.#settings.set(path, value);
+      return;
+    }
+    if (this.#capture && /^CH[12]:BUF$/.test(path)) {
+      const channel = path.slice(0, 3);
+      if (this.#capture.blocks.has(channel)) {
+        this.#capture.finish(new Error('Received more than one waveform buffer per channel.'));
+        return;
+      }
+      const bits = this.#settings.get(channel + ':BUF_BPS');
+      const scale = this.#settings.get(channel + ':BUF_LSB2NATIVE');
+      this.#capture.blocks.set(channel, { raw: value, bits, scale });
+      if (this.#capture.blocks.size === 2) this.#capture.finish();
+      return;
+    }
+    if (!this.#running || this.#busy || this.#waveform) return;
+    if (path === 'REAL_PWR') {
+      if (this.#mathMode === 'real-power' && !this.#mathRequirement()) {
+        this.#emitMath(calculateMath(this.#mathMode, { realPower: value }), 'overload');
+      } else if (this.#mathMode === 'power-factor') this.#collectMath('realPower', value);
+      return;
+    }
+    if (!/^CH[12]:VALUE$/.test(path)) return;
+    const channel = path.slice(0, 3);
+    const mode = this.#channelMode(channel);
+    if (!mode) return;
+    const range = this.#rangeOptions(channel, mode).at(this.#settings.get(channel + ':RANGE_I') ?? -1);
+    const absolute = Math.abs(value + (this.#settings.get(channel + ':OFFSET') ?? 0));
+    const overloaded = !Number.isFinite(value) ||
+      (mode.mapping !== 'TEMP' && range && absolute > 1.1 * Number(range.name));
+    this.#emitReading(channel, overloaded ? null : this.#displayValue(mode, value, channel), mode.unit,
+      overloaded ? 'overload' : 'valid', value);
+    if (this.#mathMode !== 'real-power') {
+      this.#collectMath(channel.toLowerCase(), overloaded ? null : value);
+    }
+    if (Number.isFinite(absolute)) this.#checkAutoRange(channel, mode, absolute);
+  }
+
+  setMode(channel, value) {
+    return this.#change(async () => {
+      const mode = this.#modes(channel).find(mode => mode.value === value);
+      if (!mode) throw new Error('This meter does not support that channel mode.');
+      const other = CHANNELS.find(candidate => candidate !== channel);
+      if (mode.shared && this.#channelMode(other)?.shared) {
+        throw new Error(other + ' is already using the shared input.');
+      }
+      if (mode.shared) await this.#choose('SHARED', mode.mapping);
+      await this.#choose(channel + ':MAPPING', mode.shared ? 'SHARED' : mode.mapping);
+      await this.#choose(channel + ':ANALYSIS', mode.analysis);
+      if (value === 'continuity') this.#continuity.add(channel);
+      else this.#continuity.delete(channel);
+      await this.#readChannel(channel);
+      await this.#applyAutoSampling();
+    });
+  }
+
+  setRange(channel, value) {
+    return this.#change(async () => {
+      if (value === 'auto') {
+        this.#autoRanges.add(channel);
+        return;
+      }
+      const range = Number(value);
+      const ranges = this.#rangeOptions(channel, this.#channelMode(channel));
+      if (!Number.isInteger(range) || range < 0 || range >= ranges.length) {
+        throw new Error('Invalid channel range.');
+      }
+      await this.#write(channel + ':RANGE_I', range);
+      this.#autoRanges.delete(channel);
+    });
+  }
+
+  setRate(value) {
+    return this.#change(async () => {
+      if (value !== 'auto') await this.#choose('SAMPLING:RATE', String(value));
+      this.#autoRate = value === 'auto';
+      await this.#applyAutoSampling();
+    });
+  }
+
+  setDepth(value) {
+    return this.#change(async () => {
+      if (value !== 'auto') await this.#choose('SAMPLING:DEPTH', String(value));
+      this.#autoDepth = value === 'auto';
+      await this.#applyAutoSampling();
+    });
+  }
+
+  zero(channel) {
+    return this.#change(async () => {
+      const mode = this.#channelMode(channel);
+      if (!mode || !this.#paths.has(channel + ':OFFSET')) throw new Error('Relative zero is unavailable.');
+      const old = this.#settings.get(channel + ':OFFSET');
+      const sample = this.#readings.get(channel);
+      if (!old && (sample?.quality !== 'valid' || Date.now() - sample.time > this.#staleAfter())) {
+        throw new Error('Wait for a fresh channel reading before setting zero.');
+      }
+      await this.#write(channel + ':OFFSET', old ? 0 : sample.raw);
+    }, { preserveReadings: true });
+  }
+
+  setWaveform(enabled) {
+    return this.#run(async () => {
+      if (enabled === this.#waveform) return;
+      this.#requireNoLogging();
+      if (enabled && !this.#waveformAvailable()) {
+        throw new Error('Waveform capture requires two linear electrical channels with relative zero cleared.');
+      }
+      await this.#trigger('OFF');
+      if (enabled) {
+        this.#waveform = true;
+      } else {
+        this.#waveform = false;
+        if (this.#running) await this.#trigger('CONTINUOUS');
+      }
+      this.#invalidate();
+    });
+  }
+
+  captureWaveform() {
+    return this.#run(async () => {
+      this.#requireNoLogging();
+      if (!this.#waveform) throw new Error('Switch to waveform mode before capturing.');
+      await this.#trigger('OFF');
+      const changed = [];
+      let result;
+      let failure;
+      try {
+        for (const channel of CHANNELS) {
+          await this.#choose(channel + ':ANALYSIS', 'BUFFER', false);
+          changed.push(channel);
+          await this.#read(channel + ':BUF_BPS');
+          await this.#read(channel + ':BUF_LSB2NATIVE');
+        }
+        result = await this.#singleCapture();
+      } catch (error) {
+        failure = error;
+      }
+      if (!this.#closed && changed.length) {
+        try {
+          for (const channel of changed) {
+            await this.#write(channel + ':ANALYSIS', this.#settings.get(channel + ':ANALYSIS'));
+          }
+        } catch (error) {
+          if (!failure) failure = error;
+          if (!this.#closed) this.onError(error);
+        }
+      }
+      if (failure) throw failure;
+      this.onWaveform(result);
+      return result;
+    });
+  }
+
+  async #singleCapture() {
+    const rate = Number(this.#chosen('SAMPLING:RATE'));
+    const depth = Number(this.#chosen('SAMPLING:DEPTH'));
+    if (!rate || !depth) throw new Error('The meter did not report valid sampling settings.');
+    const blocks = new Map();
+    const triggerRequestedAt = Date.now();
+    let finish;
+    const captured = new Promise(resolve => { finish = resolve; });
+    const timer = setTimeout(() => finish(new Error('Timed out waiting for both waveform buffers.')), 8000);
+    this.#capture = { blocks, finish };
+    try {
+      await this.#trigger('SINGLE');
+      const error = await captured;
+      if (error) throw error;
+      const time = Date.now();
+      const channels = {};
+      for (const channel of CHANNELS) {
+        const { raw, bits, scale } = blocks.get(channel);
+        const mode = this.#channelMode(channel);
+        const values = decodeSamples(raw, bits, scale);
+        if (values.length !== depth) throw new Error('Waveform did not match the active sampling settings.');
+        const range = this.#rangeOptions(channel, mode)[this.#settings.get(channel + ':RANGE_I')]?.name;
+        channels[channel] = { values, unit: mode.unit, mode: mode.value, range };
+      }
+      return { channels, time, at: time, triggerRequestedAt, timestampQuality: 'estimated',
+        rate, depth, revision: this.#revision };
+    } finally {
+      clearTimeout(timer);
+      this.#capture = undefined;
+    }
+  }
+
+  #modes(channel) {
+    const mappings = this.#options(channel + ':MAPPING');
+    const shared = this.#options('SHARED');
+    const analyses = this.#options(channel + ':ANALYSIS');
+    return MODES.filter(mode => analyses.some(node => node.name === mode.analysis) &&
+      (mode.shared ? mappings.some(node => node.name === 'SHARED') && shared.some(node => node.name === mode.mapping)
+        : mappings.some(node => node.name === mode.mapping)));
+  }
+
+  #channelMode(channel) {
+    const direct = this.#chosen(channel + ':MAPPING');
+    const mapping = direct === 'SHARED' ? this.#chosen('SHARED') : direct;
+    const analysis = this.#chosen(channel + ':ANALYSIS');
+    const modes = this.#modes(channel);
+    if (mapping === 'DIODE' && this.#continuity.has(channel)) return modes.find(mode => mode.value === 'continuity');
+    return modes.find(mode => mode.mapping === mapping && (mode.analysis === analysis || analysis === 'BUFFER'));
+  }
+
+  #rangeOptions(channel, mode) {
+    if (!mode) return [];
+    return this.#options((mode.shared ? 'SHARED:' : channel + ':MAPPING:') + mode.mapping);
+  }
+
+  #options(path) { return this.#children.get(path) ?? []; }
+
+  #chosen(path) { return this.#options(path)[this.#settings.get(path)]?.name; }
+
+  #displayValue(mode, value, channel) {
+    return mode.mapping === 'TEMP' && !this.#settings.get(channel + ':OFFSET') ? value - 273.15 : value;
+  }
+
+  #waveformAvailable() {
+    return CHANNELS.every(channel => {
+      const mode = this.#channelMode(channel);
+      return mode && mode.mapping !== 'TEMP' && !NONLINEAR.has(mode.value) && !this.#settings.get(channel + ':OFFSET') &&
+        ['BUF', 'BUF_BPS', 'BUF_LSB2NATIVE'].every(name => this.#paths.has(channel + ':' + name)) &&
+        this.#options(channel + ':ANALYSIS').some(node => node.name === 'BUFFER');
+    });
+  }
+
+  #mathRequirement() {
+    return mathRequirement(this.#mathMode, this.#channelMode('CH1')?.value, this.#channelMode('CH2')?.value, {
+      hasRealPower: this.#paths.has('REAL_PWR'),
+      hasOffset: CHANNELS.some(channel => this.#settings.get(channel + ':OFFSET')),
+    });
+  }
+
+  #collectMath(key, value) {
+    if (this.#mathRequirement()) return;
+    const now = performance.now();
+    const rate = Number(this.#chosen('SAMPLING:RATE'));
+    const depth = Number(this.#chosen('SAMPLING:DEPTH'));
+    const window = Math.min(1000, Math.max(50, rate && depth ? depth * 1000 / rate : 50));
+    // The scalar notifications have no capture ID. Consume each input once,
+    // and avoid combining measurements separated by more than one acquisition window.
+    this.#mathInputs.set(key, { value, time: now });
+    for (const [name, input] of this.#mathInputs) {
+      if (now - input.time > window) this.#mathInputs.delete(name);
+    }
+    const inputs = this.#mathMode === 'power-factor' ? ['ch1', 'ch2', 'realPower'] : ['ch1', 'ch2'];
+    if (!inputs.every(name => this.#mathInputs.has(name))) return;
+    const values = Object.fromEntries(inputs.map(name => [name, this.#mathInputs.get(name).value]));
+    this.#mathInputs.clear();
+    this.#emitMath(calculateMath(this.#mathMode, values));
+  }
+
+  #emitMath(value, failure = 'unavailable') {
+    this.#emitReading('MATH', value, MATH_OPTIONS[this.#mathMode].unit, value === null ? failure : 'valid');
+  }
+
+  #resetMath() {
+    this.#mathInputs.clear();
+    this.#emitMath(null, 'stale');
+  }
+
+  #emitState() {
+    if (this.#closed) return;
+    const option = node => ({ value: node.name, label: node.name });
+    this.onState({
+      math: { mode: this.#mathMode, requirement: this.#mathRequirement() },
+      channels: Object.fromEntries(CHANNELS.map(channel => {
+        const mode = this.#channelMode(channel);
+        const other = CHANNELS.find(candidate => candidate !== channel);
+        const options = this.#modes(channel).filter(candidate => !candidate.shared || !this.#channelMode(other)?.shared);
+        const ranges = this.#rangeOptions(channel, mode).map((node, index) => ({
+          value: String(index), label: node.name + ' ' + (mode.mapping === 'TEMP' ? 'K' : mode.unit),
+        }));
+        if (ranges.length > 1) ranges.unshift({ value: 'auto', label: 'Auto' });
+        return [channel, {
+          mode: mode?.value,
+          modes: options.map(({ value, label }) => ({ value, label })),
+          ranges,
+          range: this.#autoRanges.has(channel) && ranges.length > 1 ? 'auto' : String(this.#settings.get(channel + ':RANGE_I') ?? ''),
+          offset: this.#settings.get(channel + ':OFFSET') ?? 0,
+          unit: mode?.unit ?? '',
+          zeroAvailable: this.#paths.has(channel + ':OFFSET'),
+        }];
+      })),
+      rates: [{ value: 'auto', label: 'Auto' }, ...this.#options('SAMPLING:RATE').map(node => ({ ...option(node), label: node.name + ' Hz' }))],
+      depths: [{ value: 'auto', label: 'Auto' }, ...this.#options('SAMPLING:DEPTH').map(node => ({ ...option(node), label: node.name + ' samples' }))],
+      rate: this.#autoRate ? 'auto' : this.#chosen('SAMPLING:RATE'),
+      depth: this.#autoDepth ? 'auto' : this.#chosen('SAMPLING:DEPTH'),
+      actualRate: Number(this.#chosen('SAMPLING:RATE')),
+      actualDepth: Number(this.#chosen('SAMPLING:DEPTH')),
+      pcbVersion: this.#settings.get('PCB_VERSION'),
+      revision: this.#revision,
+      busy: this.#busy,
+      running: this.#running,
+      logging: Boolean(this.#settings.get('LOG:ON')),
+      waveform: this.#waveform,
+      waveformAvailable: this.#waveformAvailable(),
+    });
+  }
+
+  #emitReading(channel, value, unit, quality, raw = null) {
+    const time = Date.now();
+    const mode = this.#channelMode(channel);
+    const range = this.#rangeOptions(channel, mode)[this.#settings.get(channel + ':RANGE_I')]?.name;
+    const reading = {
+      channel, value, unit, quality, time, at: time, revision: this.#revision, raw,
+      mode: channel === 'MATH' ? this.#mathMode : mode?.value,
+      range, rate: Number(this.#chosen('SAMPLING:RATE')), depth: Number(this.#chosen('SAMPLING:DEPTH')),
+    };
+    this.#readings.set(channel, reading);
+    this.onReading(reading);
+  }
+
+  #invalidate() {
+    this.#revision++;
+    for (const channel of CHANNELS) {
+      this.#emitReading(channel, null, this.#channelMode(channel)?.unit ?? '', 'stale');
+    }
+    this.#resetMath();
+    this.#lowSince.clear();
+  }
+
+  #staleAfter() {
+    const rate = Number(this.#chosen('SAMPLING:RATE'));
+    const depth = Number(this.#chosen('SAMPLING:DEPTH'));
+    return Math.max(STALE_MIN_MS, rate && depth ? depth * 3000 / rate : 0);
+  }
+
+  #tick() {
+    if (this.#closed || this.#busy) return;
+    const now = Date.now();
+    for (const { channel, unit, quality, time } of this.#readings.values()) {
+      if (quality !== 'stale' && now - time > this.#staleAfter()) {
+        this.#emitReading(channel, null, unit, 'stale');
+      }
+    }
+    if (now - this.#lastCommandAt >= 8000) {
+      const path = this.#paths.has('PCB_VERSION') ? 'PCB_VERSION' : 'SAMPLING:RATE';
+      this.#read(path).catch(error => {
+        if (!this.#closed) this.onError(error);
+      });
+    }
+  }
+
+  #checkAutoRange(channel, mode, absolute) {
+    if (!this.#autoRanges.has(channel) || this.#busy) return;
+    const index = this.#settings.get(channel + ':RANGE_I');
+    const ranges = this.#rangeOptions(channel, mode);
+    const now = Date.now();
+    if (now - (this.#rangedAt.get(channel) ?? 0) < 750 || !ranges[index]) return;
+    const up = index + 1 < ranges.length && absolute > 1.1 * Number(ranges[index].name);
+    const low = index > 0 && absolute < 0.9 * Number(ranges[index - 1].name);
+    if (low && !this.#lowSince.has(channel)) this.#lowSince.set(channel, now);
+    if (!low) this.#lowSince.delete(channel);
+    if (!up && (!low || now - this.#lowSince.get(channel) < 1000)) return;
+    this.#rangedAt.set(channel, now);
+    this.#change(() => this.#write(channel + ':RANGE_I', index + (up ? 1 : -1))).catch(error => {
+      if (!this.#closed) this.onError(error);
+    });
+  }
+
+  async #applyAutoSampling() {
+    const rms = CHANNELS.some(channel => this.#chosen(channel + ':ANALYSIS') === 'RMS');
+    for (const [path, enabled, target] of [
+      ['SAMPLING:RATE', this.#autoRate, rms ? '4000' : '125'],
+      ['SAMPLING:DEPTH', this.#autoDepth, rms ? '256' : '64'],
+    ]) {
+      if (enabled && this.#chosen(path) !== target && this.#options(path).some(node => node.name === target)) {
+        await this.#choose(path, target);
+      }
+    }
+  }
+
+  async #readChannel(channel) {
+    for (const path of ['MAPPING', 'ANALYSIS', 'RANGE_I', 'OFFSET']) {
+      const key = channel + ':' + path;
+      if (this.#paths.has(key)) await this.#read(key);
+    }
+  }
+
+  async #read(path) {
+    this.#requireOpen();
+    this.#lastCommandAt = Date.now();
+    const value = await this.protocol.read(path);
+    this.#settings.set(path, value);
+    return value;
+  }
+
+  async #write(path, value) {
+    this.#requireOpen();
+    this.#lastCommandAt = Date.now();
+    const confirmed = await this.protocol.write(path, value);
+    this.#settings.set(path, confirmed);
+    return confirmed;
+  }
+
+  async #choose(path, name, remember = true) {
+    const index = this.#options(path).findIndex(node => node.name === name);
+    if (index < 0) throw new Error('Meter does not offer ' + name + ' for ' + path + '.');
+    if (remember) await this.#write(path, index);
+    else {
+      this.#requireOpen();
+      this.#lastCommandAt = Date.now();
+      await this.protocol.write(path, index);
+    }
+  }
+
+  #trigger(mode) { return this.#choose('SAMPLING:TRIGGER', mode); }
+
+  #change(operation, { preserveReadings = false } = {}) {
+    return this.#run(async () => {
+      if (this.#waveform) throw new Error('Return to live readings before changing settings.');
+      this.#requireNoLogging();
+      if (this.#running) await this.#trigger('OFF');
+      if (!preserveReadings) this.#invalidate();
+      try {
+        await operation();
+      } finally {
+        this.#invalidate();
+        if (this.#running) await this.#trigger('CONTINUOUS');
+      }
+    });
+  }
+
+  async #run(operation) {
+    this.#requireOpen();
+    if (this.#busy) throw new Error('Wait for the current meter operation to finish.');
+    this.#busy = true;
+    this.#emitState();
+    try {
+      return await operation();
+    } finally {
+      this.#busy = false;
+      this.#emitState();
+    }
+  }
+
+  #requireNoLogging() {
+    if (this.#settings.get('LOG:ON')) throw new Error('Onboard logging is active. Stop it in the meter app before changing acquisition settings.');
+  }
+
+  #requireOpen() {
+    if (this.#closed) throw new Error('The meter session is closed.');
+  }
+}
+
+return { MeterSession };
+})();
+const { formatDisplay, formatFixed } = (() => {
+const PREFIXES = ['p', 'n', 'µ', 'm', '', 'k', 'M', 'G'];
+const PREFIXABLE = new Set(['A', 'V', 'Ω', 'W', 'VA']);
+function formatFixed(value) {
+  const [left, fraction] = Math.abs(value).toFixed(3).split('.');
+  const negative = value < 0 && (left !== '0' || fraction !== '000');
+  return {
+    padded: (negative ? '-' : ' ') + left.padStart(4) + '.' + fraction,
+    text: (negative ? '-' : '') + left + '.' + fraction,
+  };
+}
+
+function formatDisplay(value, unit, previousScale) {
+  let scale = 0;
+  if (PREFIXABLE.has(unit)) {
+    const magnitude = Math.abs(value);
+    // Keep the current prefix near its boundaries and when the reading crosses zero.
+    const previousMagnitude = magnitude / 1000 ** previousScale;
+    if (previousScale !== undefined && (!magnitude || (previousMagnitude >= .95 && previousMagnitude < 1050))) {
+      scale = previousScale;
+    } else if (magnitude) {
+      scale = Math.max(-4, Math.min(3, Math.floor(Math.log10(magnitude) / 3)));
+    }
+  }
+  const displayUnit = PREFIXABLE.has(unit) ? PREFIXES[scale + 4] + unit : unit;
+  return { ...formatFixed(value / 1000 ** scale), unit: displayUnit, scale };
+}
+
+return { formatDisplay, formatFixed };
+})();
+const { MeterPlot } = (() => {
+const CHANNELS = ['CH1', 'CH2', 'MATH'];
+const COLORS = ['#82e1c1', '#8eb7ff', '#ffbd7f'];
+const HISTORY_LIMIT = 4096;
+const RECORDING_LIMIT = 50_000;
+const HISTORY_MS = 30_000;
+const columns = ['kind', 'time_utc', 'timestamp_quality', 'segment', 'channel', 'mode',
+  'range', 'rate_hz', 'depth', 'value', 'unit', 'quality', 'block', 'sample_index'];
+
+function csvCell(value) {
+  if (value == null) return '';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  let text = String(value);
+  if (/^\s*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text;
+  return /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
+}
+
+class History {
+  items = new Array(HISTORY_LIMIT);
+  cursor = 0;
+  count = 0;
+
+  add(value) {
+    this.items[this.cursor] = value;
+    this.cursor = (this.cursor + 1) % HISTORY_LIMIT;
+    this.count = Math.min(this.count + 1, HISTORY_LIMIT);
+  }
+
+  *[Symbol.iterator]() {
+    for (let i = 0; i < this.count; i++) {
+      yield this.items[(this.cursor - this.count + i + HISTORY_LIMIT) % HISTORY_LIMIT];
+    }
+  }
+}
+
+class MeterPlot {
+  #canvas;
+  #context;
+  #onStats;
+  #onHover;
+  #resize;
+  #pointer;
+  #mathLabel = 'Real Power';
+  #request = null;
+  #histories = new Map();
+  #stats = {};
+  #segment = 0;
+  #revision;
+  #latest = 0;
+  #frame;
+  #view = 'strip';
+  #held;
+  #rows = [];
+  #recording = false;
+  #limitReached = false;
+  #block = 0;
+
+  constructor({ canvas, onStats = () => {}, onHover = () => {} }) {
+    this.#canvas = canvas;
+    this.#context = canvas.getContext('2d');
+    this.#onStats = onStats;
+    this.#onHover = onHover;
+    this.#resize = new ResizeObserver(() => this.#schedule());
+    this.#resize.observe(canvas);
+    canvas.addEventListener('pointermove', this.#movePointer);
+    canvas.addEventListener('pointerleave', this.#leavePointer);
+    canvas.addEventListener('pointercancel', this.#leavePointer);
+    this.#schedule();
+  }
+
+  reading(reading, displayed = reading.value) {
+    const { channel, value, unit, time, revision, quality, mode, range, rate, depth } = reading;
+    if (!CHANNELS.includes(channel) || !Number.isFinite(time)) return;
+    this.#updateRevision(revision, time);
+    const valid = Number.isFinite(value) && (quality == null || ['ok', 'valid', 'good', 'fresh'].includes(quality));
+    const history = this.#histories.get(channel) ?? new History();
+    this.#histories.set(channel, history);
+    history.add({ time, value: valid ? displayed : null, unit, segment: this.#segment });
+    this.#latest = Math.max(this.#latest, time);
+    if (valid) {
+      const old = this.#stats[channel];
+      this.#stats[channel] = old?.unit === unit ? {
+        min: Math.min(old.min, value), max: Math.max(old.max, value),
+        avg: old.avg + (value - old.avg) / (old.count + 1), count: old.count + 1, unit,
+      } : { min: value, max: value, avg: value, count: 1, unit };
+    }
+    this.#record(['reading', new Date(time).toISOString(), 'arrival', this.#segment, channel, mode,
+      range, rate, depth, valid ? value : null, unit, quality ?? 'valid']);
+    this.#schedule();
+  }
+
+  waveform(frame) {
+    if (!Number.isFinite(frame.time) || !Number.isFinite(frame.rate) || frame.rate <= 0) return;
+    this.#updateRevision(frame.revision, frame.time);
+    this.#frame = frame;
+    const block = ++this.#block;
+    if (this.#recording) {
+      for (const [channel, trace] of Object.entries(frame.channels)) {
+        const { values, unit, mode, range } = trace;
+        for (let i = 0; i < values.length && this.#recording; i++) {
+          const time = frame.time - (values.length - 1 - i) * 1000 / frame.rate;
+          this.#record(['waveform', new Date(time).toISOString(), 'estimated', this.#segment,
+            channel, mode, range, frame.rate, values.length, values[i], unit, 'valid', block, i]);
+        }
+      }
+    }
+    this.#schedule();
+  }
+
+  setView(view) {
+    this.#view = view;
+    this.#schedule();
+  }
+
+  setMathLabel(label) {
+    if (this.#mathLabel === label) return;
+    this.#mathLabel = label;
+    this.#histories.delete('MATH');
+    delete this.#stats.MATH;
+    // Keep the held primary traces while removing the old math series.
+    if (this.#held) this.#held.strip = this.#held.strip.filter(trace => trace.channel !== 'MATH');
+    this.#schedule();
+  }
+
+  setHold(held) {
+    this.#held = held ? this.#snapshot() : undefined;
+    this.#schedule();
+  }
+
+  gap(time = Date.now()) {
+    this.#segment++;
+    this.#stats = {};
+    this.#frame = undefined;
+    this.#record(['gap', new Date(time).toISOString(), 'host', this.#segment]);
+    this.#schedule();
+  }
+
+  clear() {
+    this.#histories.clear();
+    this.#latest = 0;
+    this.#held = undefined;
+    this.gap();
+  }
+
+  startRecording() {
+    if (this.#recording) return;
+    this.#rows = [];
+    this.#limitReached = false;
+    this.#recording = true;
+    this.#schedule();
+  }
+
+  stopRecording() {
+    this.#recording = false;
+    this.#schedule();
+  }
+
+  exportCsv() {
+    return [columns.join(','), ...this.#rows].join('\r\n') + '\r\n';
+  }
+
+  dispose() {
+    this.#resize.disconnect();
+    this.#canvas.removeEventListener('pointermove', this.#movePointer);
+    this.#canvas.removeEventListener('pointerleave', this.#leavePointer);
+    this.#canvas.removeEventListener('pointercancel', this.#leavePointer);
+    if (this.#request !== null) cancelAnimationFrame(this.#request);
+    this.#request = null;
+  }
+
+  #movePointer = event => {
+    const { left, top } = this.#canvas.getBoundingClientRect();
+    this.#pointer = { x: event.clientX - left, y: event.clientY - top };
+    this.#schedule();
+  };
+
+  #leavePointer = () => {
+    this.#pointer = undefined;
+    this.#schedule();
+  };
+
+  #updateRevision(revision, time) {
+    if (revision === undefined || revision === this.#revision) return;
+    if (this.#revision !== undefined) this.gap(time);
+    this.#revision = revision;
+  }
+
+  #record(row) {
+    if (!this.#recording) return;
+    this.#rows.push(columns.map((_, index) => csvCell(row[index])).join(','));
+    if (this.#rows.length < RECORDING_LIMIT) return;
+    this.#limitReached = true;
+    this.#recording = false;
+  }
+
+  #schedule() {
+    if (this.#request !== null) return;
+    this.#request = requestAnimationFrame(() => {
+      this.#request = null;
+      this.#onStats({ channels: { ...this.#stats }, recording: this.#recording,
+        rows: this.#rows.length, limitReached: this.#limitReached });
+      this.#draw(this.#held ?? this.#snapshot());
+    });
+  }
+
+  #snapshot() {
+    const start = this.#latest - HISTORY_MS;
+    const strip = CHANNELS.map(channel => {
+      const history = this.#histories.get(channel);
+      const points = history ? [...history].filter(point => point.time >= start) : [];
+      const unit = points.at(-1)?.unit;
+      return { channel, unit, points: points.map(point => ({
+        x: (point.time - start) / HISTORY_MS,
+        time: point.time,
+        value: point.unit === unit ? point.value : null,
+        segment: point.segment,
+      })) };
+    });
+    return { strip, waveform: this.#frame };
+  }
+
+  #draw(snapshot) {
+    const { width, height } = this.#canvas.getBoundingClientRect();
+    if (width < 1 || height < 1 || !this.#context) {
+      this.#onHover(null);
+      return;
+    }
+    const scale = Math.min(globalThis.devicePixelRatio || 1, 3);
+    const pixelsWide = Math.round(width * scale);
+    const pixelsHigh = Math.round(height * scale);
+    if (this.#canvas.width !== pixelsWide) this.#canvas.width = pixelsWide;
+    if (this.#canvas.height !== pixelsHigh) this.#canvas.height = pixelsHigh;
+    const ctx = this.#context;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.font = '12px ui-monospace, monospace';
+    let traces = snapshot.strip;
+    let axis = 'Last 30 s';
+    if (this.#view === 'waveform') {
+      const frame = snapshot.waveform;
+      const count = Math.max(1, ...Object.values(frame?.channels ?? {}).map(trace => trace.values.length));
+      axis = frame ? ((count - 1) * 1000 / frame.rate).toPrecision(3) + ' ms capture' : 'Waveform';
+      traces = CHANNELS.map(channel => {
+        const trace = frame?.channels[channel];
+        return { channel, unit: trace?.unit, points: trace ? Array.from(trace.values, (value, index) => ({
+          x: index / Math.max(1, count - 1), value, segment: 0,
+          offsetMs: index * 1000 / frame.rate,
+        })) : [] };
+      });
+    }
+    traces = traces.filter(trace => trace.points.some(point => Number.isFinite(point.value)));
+    ctx.fillStyle = '#abc0bd';
+    ctx.fillText(axis, 12, height - 7);
+    if (!traces.length) {
+      ctx.fillText('Waiting for data', 12, 22);
+      this.#onHover(null);
+      return;
+    }
+    const panel = (height - 24) / traces.length;
+    let hovering = null;
+    traces.forEach((trace, index) => {
+      const point = this.#drawTrace(trace, width, index * panel, panel);
+      if (point) hovering = point;
+    });
+    this.#onHover(hovering);
+  }
+
+  #drawTrace({ channel, unit, points }, width, top, height) {
+    const ctx = this.#context;
+    const values = points.map(point => point.value).filter(Number.isFinite);
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    const padding = (high - low || Math.abs(high) || 1) * 0.07;
+    const left = Math.min(86, width * 0.35);
+    const span = Math.max(1, width - left - 12);
+    const y = value => top + 16 + (high + padding - value) / (high - low + 2 * padding) * Math.max(1, height - 22);
+    const color = COLORS[CHANNELS.indexOf(channel)];
+    ctx.fillStyle = color;
+    const label = channel === 'MATH' ? this.#mathLabel : channel;
+    ctx.fillText(label + (unit ? ' · ' + unit : ''), 12, top + 12, left - 15);
+    ctx.fillStyle = '#abc0bd';
+    ctx.fillText(high.toPrecision(4), 12, top + 29);
+    if (height > 53) ctx.fillText(low.toPrecision(4), 12, top + height - 7);
+    ctx.strokeStyle = '#36494d';
+    ctx.strokeRect(left, top + 15, span, Math.max(1, height - 20));
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    let bucket;
+    let previousSegment;
+    const draw = () => {
+      if (!bucket) return;
+      const x = left + bucket.x + 0.5;
+      if (previousSegment !== bucket.segment) ctx.moveTo(x, y(bucket.first));
+      else ctx.lineTo(x, y(bucket.first));
+      ctx.lineTo(x, y(bucket.min));
+      ctx.lineTo(x, y(bucket.max));
+      ctx.lineTo(x, y(bucket.last) + (bucket.min === bucket.max ? 0.5 : 0));
+      previousSegment = bucket.segment;
+      bucket = undefined;
+    };
+    for (const point of points) {
+      if (!Number.isFinite(point.value)) {
+        draw();
+        previousSegment = undefined;
+        continue;
+      }
+      const x = Math.min(span - 1, Math.floor(point.x * span));
+      if (!bucket || bucket.x !== x || bucket.segment !== point.segment) {
+        draw();
+        bucket = { x, segment: point.segment, first: point.value, last: point.value,
+          min: point.value, max: point.value };
+      } else {
+        bucket.last = point.value;
+        bucket.min = Math.min(bucket.min, point.value);
+        bucket.max = Math.max(bucket.max, point.value);
+      }
+    }
+    draw();
+    ctx.stroke();
+
+    const pointer = this.#pointer;
+    if (!pointer || pointer.x < left || pointer.x > left + span ||
+        pointer.y < top || pointer.y >= top + height) return null;
+    const fraction = (pointer.x - left) / span;
+    let nearest;
+    let distance = Infinity;
+    for (const point of points) {
+      const difference = Math.abs(point.x - fraction);
+      if (difference < distance) {
+        nearest = point;
+        distance = difference;
+      }
+    }
+    if (!nearest || !Number.isFinite(nearest.value) ||
+        (this.#view === 'strip' && distance * span > 14)) return null;
+
+    const x = left + nearest.x * span;
+    const py = y(nearest.value);
+    ctx.strokeStyle = '#abc0bd';
+    ctx.beginPath();
+    ctx.moveTo(x, top + 16);
+    ctx.lineTo(x, top + height - 6);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, py, 3, 0, Math.PI * 2);
+    ctx.fill();
+    return { channel, unit, ...nearest, x, y: py };
+  }
+}
+
+return { MeterPlot };
+})();
+
+const element = id => document.querySelector('#' + id);
+const status = element('status');
+const connect = element('connect');
+const byName = element('by-name');
+const disconnect = element('disconnect');
+const diagnostic = element('diagnostic');
+const tree = element('tree');
+const summary = element('summary');
+const download = element('download');
+const live = element('start-live');
+const measurementMessage = element('measurement-message');
+const rate = element('sample-rate');
+const depth = element('sample-depth');
+const sampling = element('meter-controls');
+const strip = element('view-strip');
+const waveform = element('view-waveform');
+const smoothing = element('smoothing');
+const smoothed = new Map();
+const smoothingTimes = { off: 0, light: 250, strong: 1000 };
+
+const mathSelect = element('math-mode');
+const hover = element('plot-hover');
+const capture = element('capture');
+const hold = element('hold');
+const clear = element('clear');
+const record = element('record');
+const exportCsv = element('export-csv');
+const stats = element('stats');
+const sound = element('continuity-sound');
+
+const channels = Object.fromEntries(['CH1', 'CH2', 'MATH'].map(channel => {
+  const id = channel.toLowerCase();
+  return [channel, {
+    value: element(id + '-value'),
+    unit: element(id + '-unit'),
+    meta: element(id + '-meta'),
+    mode: element(id + '-mode'),
+    range: element(id + '-range'),
+    zero: element(id + '-zero'),
+  }];
+}));
+const unavailable = !globalThis.isSecureContext
+  ? 'Open this page over HTTPS or at http://127.0.0.1:8765/.'
+  : !navigator.bluetooth
+    ? 'Web Bluetooth is unavailable here. Try a supported browser with Bluetooth enabled.'
+    : typeof DecompressionStream !== 'function'
+      ? 'This browser cannot decompress the Config Tree. Try current Chrome.'
+      : '';
+
+let session;
+let lastVerified;
+let plot;
+let plotStats = { channels: {}, recording: false, rows: 0 };
+let holdChart = false;
+let mathMode = 'real-power';
+let selectedView = 'strip';
+let audio;
+
+function showStatus(message, kind = '') {
+  status.textContent = message;
+  status.dataset.kind = kind;
+}
+
+function showMeasurement(message) {
+  measurementMessage.textContent = message;
+}
+
+function updateButtons() {
+  connect.disabled = Boolean(unavailable || session);
+  byName.disabled = connect.disabled;
+  disconnect.hidden = !session;
+  disconnect.textContent = session?.phase === 'ready' ? 'Disconnect' : 'Cancel';
+
+  const ready = session?.phase === 'ready';
+  const setting = session?.controlBusy;
+  const state = session?.meterState;
+  live.disabled = !ready || Boolean(setting || state?.busy);
+  live.textContent = session?.live ? 'Stop live' : 'Start live';
+  const controls = Boolean(ready && session.live && state && !setting && !state.busy);
+  const settingsEnabled = controls && !state.logging && !state.waveform;
+  for (const channel of ['CH1', 'CH2']) {
+    const view = channels[channel];
+    const config = state?.channels?.[channel];
+    view.mode.disabled = !settingsEnabled || !config?.modes.length;
+    view.range.disabled = !settingsEnabled || !config?.ranges.length;
+    view.zero.disabled = !settingsEnabled || !config?.zeroAvailable;
+  }
+  sampling.disabled = !controls;
+  rate.disabled = !settingsEnabled || !state.rates.length;
+  depth.disabled = !settingsEnabled || !state.depths.length;
+  if (sound) sound.disabled = !controls;
+  strip.disabled = selectedView === 'strip' || !controls;
+  waveform.disabled = selectedView === 'waveform' || !controls || state.logging || !state.waveformAvailable;
+  capture.disabled = !controls || state.logging || !state.waveform;
+  record.disabled = !plotStats.recording && !session?.live;
+  exportCsv.disabled = !plotStats.rows;
+}
+
+function setView(view) {
+  selectedView = view;
+  strip.setAttribute('aria-pressed', String(view === 'strip'));
+  waveform.setAttribute('aria-pressed', String(view === 'waveform'));
+  plot?.setView(view);
+  updateButtons();
+}
+
+function resetReadings(quality) {
+  smoothed.clear();
+  for (const view of Object.values(channels)) {
+    view.value.textContent = '    —';
+    view.value.dataset.quality = quality;
+    view.meta.textContent = quality === 'stale' ? 'Waiting for fresh data' : '';
+  }
+  silenceContinuity();
+}
+
+function release(active) {
+  clearTimeout(active.retryTimer);
+  clearInterval(active.idleHeartbeat);
+  active.meter?.close();
+  active.protocol?.close();
+  active.transport?.close();
+  resetReadings('stale');
+  plot?.gap();
+}
+
+function stop(active, message, kind) {
+  if (session !== active) return;
+  session = undefined;
+  release(active);
+  showStatus(message, kind);
+  showMeasurement('');
+  if (lastVerified) summary.textContent = lastVerified.caption + ' · Last verified tree';
+  setView('strip');
+}
+
+function failure(error, phase) {
+  if (phase === 'chooser' && error?.name === 'NotFoundError') {
+    return 'No device selected. If the list was empty, enable Bluetooth, wake the meter and try Connect by name.';
+  }
+  if (error?.name === 'SecurityError' || error?.name === 'NotAllowedError') {
+    return 'Bluetooth access was blocked. Check this site’s permission, the OS Bluetooth permission and browser policy.';
+  }
+  if (phase === 'gatt') {
+    return 'Could not open the meter GATT service. Close other meter apps, move the meter closer and retry. ' + (error?.message || '');
+  }
+  return error?.message || 'The connection failed. Try again.';
+}
+
+async function choose(useName) {
+  if (session || unavailable) return;
+  const active = { phase: 'chooser' };
+  session = active;
+  diagnostic.hidden = true;
+  diagnostic.textContent = '';
+  showStatus('Select your meter in the browser Bluetooth chooser.');
+  updateButtons();
+  try {
+    const device = await WebBleTransport.requestDevice(navigator.bluetooth, { byName: useName });
+    if (session !== active) return;
+    active.device = device;
+    await openSession(active);
+  } catch (error) {
+    stop(active, failure(error, active.phase), 'error');
+  }
+}
+
+async function openSession(active) {
+  active.phase = 'gatt';
+  showStatus('Connecting and subscribing to meter notifications…');
+  active.transport = new WebBleTransport({
+    onFragment: bytes => {
+      if (session === active) active.protocol.pushFragment(bytes);
+    },
+    onDisconnect: error => {
+      if (session !== active) return;
+      if (active.recovering && active.phase !== 'ready') {
+        active.protocol.close(error);
+      } else if (active.live && !document.hidden) {
+        reconnect(active);
+      } else {
+        stop(active, error.message);
+      }
+    },
+  });
+  active.protocol = new MooshimeterProtocol({
+    writeFragment: bytes => active.transport.writeFragment(bytes),
+    onDiagnostic: value => {
+      if (session !== active) return;
+      const detail = typeof value === 'string' ? value :
+        Array.from(value, byte => byte.toString(16).padStart(2, '0')).join(' ');
+      diagnostic.textContent = 'Meter diagnostic · ' + detail;
+      diagnostic.hidden = false;
+    },
+    onRecord: (path, value) => {
+      if (session === active) active.meter?.receive(path, value);
+    },
+    onError: error => {
+      if (!active.recovering || active.phase === 'ready') stop(active, failure(error, active.phase), 'error');
+    },
+  });
+  await active.transport.connect(active.device);
+  if (session !== active) return;
+  active.phase = 'handshake';
+  showStatus('Reading the Config Tree and verifying its CRC32…');
+  const result = await active.protocol.handshake();
+  if (session !== active) return;
+
+  const deviceName = active.device.name || 'Mooshimeter';
+  const nodes = result.nodes.map(node => ({ ...node, typeName: NODE_TYPES[node.type] }));
+  const compressedTreeHex = Array.from(result.compressedBytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  const payload = { deviceName, crc32: formatCrc(result.crc), compressedTreeHex, nodes };
+  const caption = deviceName + ' · CRC32 ' + payload.crc32 + ' · ' + nodes.length + ' nodes';
+  lastVerified = { caption, payload };
+  tree.textContent = nodes.map(({ id, typeName, name, depth: level }) => {
+    const shortcode = id == null ? '  —' : String(id).padStart(3);
+    return shortcode + '  ' + '  '.repeat(level) + (name || '(root)') + '  [' + typeName + ']';
+  }).join('\n');
+  tree.hidden = false;
+  summary.textContent = caption;
+  download.disabled = false;
+  active.nodes = nodes;
+  active.phase = 'ready';
+  showStatus('Config Tree CRC32 verified by the meter.', 'ready');
+  if (nodes.some(node => node.path === 'PCB_VERSION' && node.id !== null)) {
+    active.idleHeartbeat = setInterval(() => {
+      if (session !== active || active.meter || document.hidden) return;
+      void active.protocol.read('PCB_VERSION').catch(() => {
+        // The protocol reports the timeout and closes the connection.
+      });
+    }, 8000);
+  }
+  updateButtons();
+}
+
+function reconnect(active) {
+  const device = active.device;
+  release(active);
+  scheduleRetry(device, 0);
+}
+
+function scheduleRetry(device, attempt) {
+  const delays = [1000, 2000, 4000, 8000];
+  const retry = { phase: 'recovering', recovering: true, device };
+  session = retry;
+  showMeasurement('');
+  showStatus('Connection lost. Reconnecting to the verified meter (' + (attempt + 1) + '/' + delays.length + ')…');
+  setView('strip');
+  retry.retryTimer = setTimeout(async () => {
+    if (session !== retry) return;
+    if (document.hidden) {
+      stop(retry, 'Connection lost while this page was inactive. Select Connect to try again.');
+      return;
+    }
+    try {
+      await openSession(retry);
+      if (session !== retry) return;
+      retry.recovering = false;
+      await runControl(startLive, 'Restoring live readings…');
+    } catch (error) {
+      if (session !== retry) return;
+      release(retry);
+      if (attempt + 1 < delays.length) scheduleRetry(device, attempt + 1);
+      else stop(retry, 'Could not reconnect. Select Connect to try again. ' + error.message, 'error');
+    }
+  }, delays[attempt] + Math.round(Math.random() * 250));
+}
+
+const optionsCache = new WeakMap();
+function populate(select, options, selected) {
+  const signature = JSON.stringify(options);
+  if (optionsCache.get(select) !== signature) {
+    select.replaceChildren(...options.map(({ value, label, disabled }) => {
+      const option = document.createElement('option');
+      option.value = String(value);
+      option.textContent = label;
+      option.disabled = Boolean(disabled);
+      return option;
+    }));
+    optionsCache.set(select, signature);
+  }
+  select.value = String(selected);
+}
+
+function applyState(active, state) {
+  if (session !== active) return;
+  if (active.meterState?.revision !== state.revision) {
+    resetReadings('stale');
+  }
+  active.meterState = state;
+  if (state.math.requirement) channels.MATH.meta.textContent = state.math.requirement;
+  for (const channel of ['CH1', 'CH2']) {
+    const config = state.channels[channel];
+    const view = channels[channel];
+    populate(view.mode, config.modes, config.mode);
+    populate(view.range, config.ranges, config.range);
+    const zeroed = Boolean(config.offset);
+    view.zero.textContent = zeroed ? 'Clear zero' : 'Zero';
+    view.zero.setAttribute('aria-pressed', String(zeroed));
+    if (view.scaleBase !== config.unit) {
+      view.scaleBase = config.unit;
+      view.scale = undefined;
+      view.unit.textContent = config.unit || '';
+    }
+  }
+  populate(rate, state.rates, state.rate);
+  populate(depth, state.depths, state.depth);
+  updateButtons();
+}
+
+function smoothReading(reading) {
+  const { channel, value, quality, mode, unit, revision, time } = reading;
+  const tau = smoothingTimes[smoothing.value];
+  if (!tau || quality !== 'valid' || !Number.isFinite(value) || mode === 'continuity') {
+    smoothed.delete(channel);
+    return value;
+  }
+  const previous = smoothed.get(channel);
+  const elapsed = time - previous?.time;
+  const next = previous && previous.revision === revision && previous.mode === mode &&
+    previous.unit === unit && elapsed >= 0
+    ? previous.value + -Math.expm1(-elapsed / tau) * (value - previous.value)
+    : value;
+  smoothed.set(channel, { value: next, time, revision, mode, unit });
+  return next;
+}
+
+function applyReading(active, reading) {
+  if (session !== active) return;
+  const { channel, quality, unit, value, mode } = reading;
+  const view = channels[channel];
+  if (!view) return;
+  const valid = quality === 'valid' && Number.isFinite(value);
+  const displayed = smoothReading(reading);
+  if (view.scaleBase !== unit) {
+    view.scaleBase = unit;
+    view.scale = undefined;
+    view.unit.textContent = unit || '';
+  }
+  if (valid) {
+    const formatted = formatDisplay(displayed, unit, view.scale);
+    view.scale = formatted.scale;
+    view.unit.textContent = formatted.unit;
+    view.value.textContent = formatted.padded;
+  } else {
+    view.value.textContent = quality === 'overload' ? '   OL' : '    —';
+  }
+  view.value.dataset.quality = quality;
+  const label = active.meterState?.channels[channel]?.modes.find(choice => choice.value === mode)?.label;
+  if (channel === 'MATH') {
+    const requirement = active.meterState?.math?.mode === mode ? active.meterState.math.requirement : '';
+    view.meta.textContent = requirement || ({
+      valid: MATH_OPTIONS[mode].label,
+      overload: 'Over range',
+      unavailable: 'Unavailable for these samples.',
+      stale: 'Waiting for fresh data',
+    })[quality];
+  } else {
+    view.meta.textContent = quality === 'valid' ? label || '' :
+      quality === 'overload' ? 'Over range' : 'Waiting for fresh data';
+    updateContinuity(reading);
+  }
+  chart().reading(reading, displayed);
+}
+
+function renderStats(state) {
+  plotStats = state;
+  const rows = Object.entries(state.channels).filter(([, value]) => value.count);
+  const rendered = rows.map(([channel, value]) => {
+    const row = document.createElement('tr');
+    const { unit, scale } = formatDisplay(Math.max(Math.abs(value.min), Math.abs(value.max)), value.unit);
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = (channel === 'MATH' ? MATH_OPTIONS[mathMode].label : channel) +
+      (unit ? ' · ' + unit : '');
+    row.append(label);
+    const values = [value.min, value.max, value.avg].map(number =>
+      formatFixed(number / 1000 ** scale).padded);
+    for (const text of [...values, String(value.count)]) {
+      const cell = document.createElement('td');
+      cell.className = 'numeric';
+      cell.textContent = text;
+      row.append(cell);
+    }
+    return row;
+  });
+  if (!rendered.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 5;
+    cell.textContent = 'Awaiting measurements';
+    row.append(cell);
+    rendered.push(row);
+  }
+  stats.replaceChildren(...rendered);
+  record.textContent = state.recording ? 'Stop recording' : 'Record CSV';
+  record.setAttribute('aria-pressed', String(state.recording));
+  if (state.limitReached) showMeasurement('Recording limit reached. Export the captured CSV.');
+  updateButtons();
+}
+
+function renderHover(point) {
+  hover.hidden = !point;
+  if (!point) return;
+  const value = formatDisplay(point.value, point.unit);
+  const time = point.offsetMs === undefined ? new Date(point.time).toISOString().slice(11, 23) + ' UTC' :
+    new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(point.offsetMs) + ' ms';
+  hover.textContent = (point.channel === 'MATH' ? MATH_OPTIONS[mathMode].label : point.channel) +
+    '  ' + value.text + ' ' + (value.unit || '') + '\n' + time;
+  const wrap = element('plot-wrap');
+  const x = Math.min(wrap.clientWidth - hover.offsetWidth - 6, point.x + 12);
+  const y = point.y - hover.offsetHeight - 10;
+  hover.style.left = Math.max(6, x) + 'px';
+  hover.style.top = Math.max(6, y < 6 ? point.y + 10 : y) + 'px';
+}
+
+function chart() {
+  if (!plot) {
+    plot = new MeterPlot({ canvas: element('plot'), onStats: renderStats, onHover: renderHover });
+    plot.setMathLabel(MATH_OPTIONS[mathMode].label);
+  }
+  return plot;
+}
+
+async function startLive(active) {
+  const meter = new MeterSession({
+    protocol: active.protocol,
+    nodes: active.nodes,
+    mathMode,
+    onState: state => applyState(active, state),
+    onReading: reading => applyReading(active, reading),
+    onWaveform: frame => {
+      if (session !== active) return;
+      chart().waveform(frame);
+    },
+    onError: error => stop(active, failure(error, active.phase), 'error'),
+  });
+  active.meter = meter;
+  try {
+    await meter.initialize();
+    await meter.start();
+    if (session !== active) return;
+    active.live = true;
+    showMeasurement('Live readings active.');
+  } catch (error) {
+    meter.close();
+    active.meter = undefined;
+    active.meterState = undefined;
+    throw error;
+  }
+}
+
+async function stopLive(active) {
+  await active.meter.stop();
+  if (session !== active) return;
+  active.meter.close();
+  active.meter = undefined;
+  active.meterState = undefined;
+  active.live = false;
+  resetReadings('stale');
+  plot?.gap();
+  setView('strip');
+  showMeasurement('Live readings stopped.');
+}
+
+async function runControl(action, pending) {
+  const active = session;
+  if (active?.phase !== 'ready' || active.controlBusy || active.meterState?.busy) return;
+  active.controlBusy = true;
+  if (pending) showMeasurement(pending);
+  updateButtons();
+  try {
+    await action(active);
+    if (session === active && measurementMessage.textContent === pending) showMeasurement('');
+  } catch (error) {
+    if (session === active) {
+      if (active.meterState) applyState(active, active.meterState);
+      showMeasurement(error.message);
+    }
+  } finally {
+    active.controlBusy = false;
+    if (session === active) updateButtons();
+  }
+}
+
+function saveFile(name, type, contents) {
+  const blob = new Blob([contents], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function silenceContinuity() {
+  if (!audio) return;
+  audio.targets.clear();
+  audio.gain.gain.value = 0;
+}
+
+function updateContinuity(reading) {
+  if (!audio) return;
+  const { channel, value, quality, mode } = reading;
+  const wasOn = audio.targets.has(channel);
+  if (!document.hidden && mode === 'continuity' &&
+      quality === 'valid' && Number.isFinite(value) && Math.abs(value) < (wasOn ? .12 : .10)) {
+    audio.targets.add(channel);
+  } else {
+    audio.targets.delete(channel);
+  }
+  audio.gain.gain.value = audio.targets.size ? .055 : 0;
+}
+
+async function toggleSound() {
+  if (audio) {
+    const current = audio;
+    silenceContinuity();
+    audio = undefined;
+    sound.textContent = 'Enable continuity tone';
+    sound.setAttribute('aria-pressed', 'false');
+    await current.context.close();
+    return;
+  }
+  if (typeof AudioContext !== 'function') {
+    showMeasurement('Continuity audio is unavailable in this browser.');
+    return;
+  }
+  const context = new AudioContext();
+  try {
+    await context.resume();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.frequency.value = 720;
+    gain.gain.value = 0;
+    oscillator.connect(gain).connect(context.destination);
+    oscillator.start();
+    audio = { context, gain, targets: new Set() };
+    sound.textContent = 'Mute continuity tone';
+    sound.setAttribute('aria-pressed', 'true');
+  } catch (error) {
+    await context.close();
+    showMeasurement('Could not enable continuity audio: ' + error.message);
+  }
+}
+
+connect.addEventListener('click', () => choose(false));
+byName.addEventListener('click', () => choose(true));
+disconnect.addEventListener('click', () => {
+  const active = session;
+  if (!active) return;
+  if (active.phase === 'chooser') {
+    stop(active, 'Connection canceled. Dismiss the browser Bluetooth chooser if it is still open.');
+  } else if (active.live && !active.controlBusy && !active.meterState?.busy) {
+    void (async () => {
+      try {
+        await runControl(stopLive, 'Stopping the live stream…');
+      } finally {
+        stop(active, 'Disconnected.');
+      }
+    })();
+  } else {
+    stop(active, active.phase === 'ready' ? 'Disconnected.' : 'Connection canceled.');
+  }
+});
+
+download.addEventListener('click', () => {
+  if (!lastVerified) return;
+  const { payload } = lastVerified;
+  saveFile('mooshimeter-config-' + payload.crc32 + '.json', 'application/json', JSON.stringify(payload, null, 2) + '\n');
+});
+live.addEventListener('click', () => runControl(session?.live ? stopLive : startLive, session?.live ? 'Stopping the live stream…' : 'Reading the meter settings…'));
+for (const channel of ['CH1', 'CH2']) {
+  const view = channels[channel];
+  view.mode.addEventListener('change', () => runControl(active => active.meter.setMode(channel, view.mode.value), 'Changing input…'));
+  view.range.addEventListener('change', () => runControl(active => active.meter.setRange(channel, view.range.value), 'Changing range…'));
+  view.zero.addEventListener('click', () => runControl(active => active.meter.zero(channel), 'Updating relative zero…'));
+}
+rate.addEventListener('change', () => runControl(active => active.meter.setRate(rate.value), 'Changing sample rate…'));
+depth.addEventListener('change', () => runControl(active => active.meter.setDepth(depth.value), 'Changing buffer depth…'));
+strip.addEventListener('click', () => runControl(async active => {
+  await active.meter.setWaveform(false);
+  if (session === active) setView('strip');
+}, 'Restoring numeric streaming…'));
+waveform.addEventListener('click', () => runControl(async active => {
+  await active.meter.setWaveform(true);
+  if (session === active) setView('waveform');
+}, 'Preparing waveform capture…'));
+capture.addEventListener('click', () => runControl(async active => {
+  await active.meter.captureWaveform();
+  if (session === active) showMeasurement('Waveform captured.');
+}, 'Capturing one waveform block…'));
+hold.addEventListener('click', () => {
+  holdChart = !holdChart;
+  chart().setHold(holdChart);
+  hold.setAttribute('aria-pressed', String(holdChart));
+  hold.textContent = holdChart ? 'Resume chart' : 'Hold chart';
+});
+clear.addEventListener('click', () => {
+  chart().clear();
+  holdChart = false;
+  hold.setAttribute('aria-pressed', 'false');
+  hold.textContent = 'Hold chart';
+});
+record.addEventListener('click', () => {
+  if (plotStats.recording) chart().stopRecording();
+  else chart().startRecording();
+});
+exportCsv.addEventListener('click', () => {
+  saveFile('mooshimeter-' + new Date().toISOString().replaceAll(':', '-') + '.csv',
+    'text/csv;charset=utf-8', chart().exportCsv());
+});
+smoothing.addEventListener('change', () => smoothed.clear());
+mathSelect.addEventListener('change', () => {
+  smoothed.delete('MATH');
+  mathMode = mathSelect.value;
+  const option = MATH_OPTIONS[mathMode];
+  const view = channels.MATH;
+  view.value.textContent = '    —';
+  view.unit.textContent = option.unit;
+  view.meta.textContent = 'Waiting for fresh data';
+  plot?.setMathLabel(option.label);
+  session?.meter?.setMathMode(mathMode);
+});
+sound?.addEventListener('click', () => { void toggleSound(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) silenceContinuity();
+});
+showStatus(unavailable || 'Ready to select a Mooshimeter.', unavailable ? 'error' : '');
+populate(mathSelect, Object.entries(MATH_OPTIONS).map(([value, { label }]) => ({ value, label })), mathMode);
+updateButtons();
+
+</script>
+</body>
+</html>

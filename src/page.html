@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Mooshimeter</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101619;
+      --panel: #192226;
+      --well: #0d171a;
+      --line: #36494d;
+      --text: #e4eeec;
+      --muted: #abc0bd;
+      --ch1: #82e1c1;
+      --ch2: #8cc5ff;
+      --math: #f1cb87;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+      background: var(--bg);
+      color: var(--text);
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { width: min(100%, 77rem); margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+    header {
+      border-block: 1px solid var(--line);
+      padding: 1.2rem 0;
+      margin-bottom: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: .85rem 1.5rem;
+    }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(1.9rem, 5vw, 3rem); line-height: 1; letter-spacing: -.055em; }
+    h2 { font-size: 1.16rem; }
+    h3 { font-size: .95rem; }
+    .muted { color: var(--muted); }
+    section, article {
+      padding: clamp(.85rem, 2vw, 1.25rem);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: .65rem;
+    }
+    main > section, main > .instruments, main > details { margin-bottom: 1rem; }
+    .bar, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+    .bar { justify-content: space-between; }
+    #status { font-size: .94rem; }
+    #status[data-kind="error"], #measurement-message[data-kind="error"] { color: #ffb2a5; }
+    #status[data-kind="ready"] { color: var(--ch1); }
+    #diagnostic { margin-top: .55rem; overflow-wrap: anywhere; }
+    button, select {
+      min-height: 2.4rem;
+      border: 1px solid #718681;
+      border-radius: .35rem;
+      background: #223135;
+      color: inherit;
+      font: inherit;
+      font-size: .9rem;
+    }
+    button { padding: .4rem .75rem; cursor: pointer; }
+    select { padding: .35rem .6rem; max-width: 100%; width: 100%; }
+    button.primary, button[aria-pressed="true"] { background: var(--ch1); color: #102c23; border-color: var(--ch1); font-weight: 650; }
+    button:disabled, select:disabled { opacity: .48; cursor: default; }
+    :is(button, select, summary, pre):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+    .instruments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+    .instrument { --accent: var(--ch1); display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
+    .instrument.ch2 { --accent: var(--ch2); }
+    .instrument.math { --accent: var(--math); }
+    .math-setting { margin-top: .7rem; }
+    .instrument h2 { color: var(--accent); font-size: .92rem; }
+    .digits {
+      background: var(--well);
+      border: 1px solid var(--line);
+      border-radius: .4rem;
+      padding: .55rem .65rem;
+      margin: .7rem 0 .5rem;
+      display: flex;
+      align-items: baseline;
+      column-gap: .45rem;
+      min-height: 4.75rem;
+      color: var(--accent);
+    }
+    .digits span {
+      font: 650 clamp(1.05rem, 10cqi, 2.7rem)/1.2 var(--mono);
+      font-variant-numeric: tabular-nums;
+      white-space: pre;
+      min-inline-size: 9ch;
+    }
+    .digits small { font: clamp(.8rem, 4cqi, 1.04rem) var(--mono); min-inline-size: 2.5ch; white-space: nowrap; }
+    .digits [data-quality="stale"], .digits [data-quality="invalid"], .digits [data-quality="unavailable"] { color: var(--muted); }
+    .channel-meta { min-height: 1.4rem; color: var(--muted); font-size: .84rem; }
+    .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: .5rem; margin-top: .7rem; }
+    label { min-width: 0; color: var(--muted); font-size: .82rem; display: grid; gap: .25rem; }
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .sampling { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem 1.1rem; }
+    .sampling h2 { align-self: center; margin-right: .5rem; }
+    .sampling label { width: min(10rem, 100%); }
+    #measurement-message { margin-top: .55rem; color: var(--muted); font-size: .86rem; }
+    .smoothing { max-width: 12rem; margin-top: .65rem; }
+    #measurement-message:empty { display: none; }
+    #plot-wrap {
+      position: relative;
+      margin: .8rem 0;
+      width: 100%;
+      height: clamp(15rem, 38vw, 25rem);
+      border: 1px solid var(--line);
+      border-radius: .4rem;
+      background: var(--well);
+      overflow: hidden;
+    }
+    #plot { display: block; width: 100%; height: 100%; }
+    #plot-hover {
+      position: absolute;
+      z-index: 1;
+      pointer-events: none;
+      max-width: calc(100% - 12px);
+      padding: .35rem .55rem;
+      border: 1px solid var(--line);
+      border-radius: .35rem;
+      background: var(--panel);
+      color: var(--text);
+      white-space: pre-line;
+      font: .79rem/1.4 var(--mono);
+    }
+    .chart-controls { align-items: flex-start; }
+    .stats-wrap { overflow: auto; margin-top: 1.2rem; }
+    table { border-collapse: collapse; table-layout: fixed; width: 100%; min-width: 32rem; text-align: left; font-size: .86rem; font-variant-numeric: tabular-nums; }
+    caption { font-weight: 650; text-align: left; margin-bottom: .32rem; }
+    th, td { padding: .35rem .55rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; }
+    th:not(:first-child) { text-align: right; }
+    td.numeric { text-align: right; font-family: var(--mono); white-space: pre; }
+    details { border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); }
+    details > section { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+    summary { padding: .8rem 1.25rem; cursor: pointer; font-weight: 650; border-radius: .65rem; }
+    #summary { margin-top: .45rem; }
+    pre { white-space: pre; overflow: auto; max-height: 62vh; background: var(--well); padding: .9rem; border-radius: .4rem; color: #d0e5e1; font-family: var(--mono); }
+    @media (max-width: 56rem) {
+      .instruments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .instrument.math { grid-column: 1 / -1; }
+      .instrument.math .digits { min-height: 0; }
+    }
+    @media (max-width: 39rem) {
+      .instruments { grid-template-columns: minmax(0, 1fr); }
+      .settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+      #plot-wrap { height: 16rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Mooshimeter</h1>
+      <div class="actions" aria-label="Connection controls">
+        <button id="connect" class="primary" disabled>Connect</button>
+        <button id="by-name" disabled>Connect by name</button>
+        <button id="disconnect" hidden>Disconnect</button>
+      </div>
+    </header>
+    <section aria-labelledby="connection" class="connection">
+      <div class="bar">
+        <div>
+          <h2 id="connection">Connection</h2>
+          <p id="status" role="status">Checking browser support…</p>
+        </div>
+        <button id="start-live" class="primary" disabled>Start live</button>
+      </div>
+      <p id="diagnostic" class="muted" hidden></p>
+    </section>
+
+    <div class="instruments" id="instruments" aria-label="Meter readings">
+      <article class="instrument ch1" aria-labelledby="ch1-heading">
+        <h2 id="ch1-heading">Channel 1</h2>
+        <div class="digits" aria-label="Channel 1 reading"><span id="ch1-value">    —</span><small id="ch1-unit"></small></div>
+        <p class="channel-meta" id="ch1-meta">Awaiting measurement</p>
+        <div class="settings">
+          <label>Mode <select id="ch1-mode" disabled><option>—</option></select></label>
+          <label>Range <select id="ch1-range" disabled><option>—</option></select></label>
+          <button id="ch1-zero" type="button" aria-label="Zero channel 1" aria-pressed="false" disabled>Zero</button>
+        </div>
+      </article>
+      <article class="instrument ch2" aria-labelledby="ch2-heading">
+        <h2 id="ch2-heading">Channel 2</h2>
+        <div class="digits" aria-label="Channel 2 reading"><span id="ch2-value">    —</span><small id="ch2-unit"></small></div>
+        <p class="channel-meta" id="ch2-meta">Awaiting measurement</p>
+        <div class="settings">
+          <label>Mode <select id="ch2-mode" disabled><option>—</option></select></label>
+          <label>Range <select id="ch2-range" disabled><option>—</option></select></label>
+          <button id="ch2-zero" type="button" aria-label="Zero channel 2" aria-pressed="false" disabled>Zero</button>
+        </div>
+      </article>
+      <article class="instrument math" aria-labelledby="math-heading">
+        <h2 id="math-heading">Math</h2>
+        <div class="digits" aria-label="Math reading"><span id="math-value">    —</span><small id="math-unit">W</small></div>
+        <p class="channel-meta" id="math-meta">Requires current on CH1 and voltage on CH2.</p>
+        <label class="math-setting">Math options <select id="math-mode" aria-describedby="math-meta"></select></label>
+      </article>
+    </div>
+
+    <section aria-labelledby="sampling-heading">
+      <fieldset id="meter-controls" aria-labelledby="sampling-heading" disabled>
+        <div class="sampling">
+          <h2 id="sampling-heading">Sampling</h2>
+          <label>Sample rate <select id="sample-rate" disabled><option>—</option></select></label>
+          <label>Buffer depth <select id="sample-depth" disabled><option>—</option></select></label>
+          <button id="continuity-sound" type="button" aria-pressed="false" disabled>Continuity sound</button>
+        </div>
+      </fieldset>
+      <p id="measurement-message" role="status"></p>
+      <label class="smoothing">Display smoothing
+        <select id="smoothing">
+          <option value="off">Off</option>
+          <option value="light">Light (250 ms)</option>
+          <option value="strong">Strong (1 s)</option>
+        </select>
+      </label>
+    </section>
+
+    <section aria-labelledby="chart-heading">
+      <div class="bar">
+        <h2 id="chart-heading">Measurements</h2>
+        <div class="actions" role="group" aria-label="Chart view">
+          <button id="view-strip" aria-pressed="true">Strip chart</button>
+          <button id="view-waveform" aria-pressed="false">Waveform</button>
+          <button id="capture" disabled>Capture</button>
+        </div>
+      </div>
+      <div id="plot-wrap">
+        <canvas id="plot" role="img" aria-label="Chart of recorded meter measurements">Chart unavailable. Measurement statistics follow.</canvas>
+        <div id="plot-hover" aria-hidden="true" hidden></div>
+      </div>
+      <div class="bar chart-controls">
+        <div class="actions" role="group" aria-label="Chart controls">
+          <button id="hold" aria-pressed="false">Hold</button>
+          <button id="clear">Clear chart</button>
+        </div>
+        <div class="actions" role="group" aria-label="Recording controls">
+          <button id="record" aria-pressed="false" disabled>Record</button>
+          <button id="export-csv" disabled>Download CSV</button>
+        </div>
+      </div>
+      <div class="stats-wrap">
+        <table>
+          <caption>Measurement statistics</caption>
+          <thead><tr><th scope="col">Signal</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Average</th><th scope="col">Samples</th></tr></thead>
+          <tbody id="stats"><tr><td colspan="5">Awaiting measurements</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <details id="config-tree">
+      <summary id="tree-heading">Config Tree</summary>
+      <section aria-labelledby="tree-heading">
+        <div class="bar">
+          <p id="summary" class="muted">Connect a meter to load its configuration schema.</p>
+          <button id="download" disabled>Download JSON</button>
+        </div>
+        <pre id="tree" aria-label="Configuration nodes" tabindex="0" hidden></pre>
+      </section>
+    </details>
+    <noscript>Enable JavaScript to connect to the meter.</noscript>
+  </main>
+  <!-- APP SCRIPT -->
+</body>
+</html>

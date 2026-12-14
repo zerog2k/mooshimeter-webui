@@ -1,0 +1,12 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Runtime artifacts (logs and audit trail from local tooling)
+logs/
+audit.log
+
+# OS metadata
+.DS_Store
