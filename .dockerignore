@@ -9,6 +9,7 @@ node_modules
 README.md
 DESIGN.md
 LICENSE
+screenshot-webui.png
 Dockerfile
 compose.yaml
 .dockerignore
