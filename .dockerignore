@@ -1,0 +1,14 @@
+.git
+.github
+.gitignore
+logs
+audit.log
+dist
+node_modules
+.DS_Store
+README.md
+DESIGN.md
+LICENSE
+Dockerfile
+compose.yaml
+.dockerignore

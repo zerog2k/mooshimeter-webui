@@ -23,6 +23,18 @@ node build.mjs
 node --test
 ```
 
+### Docker
+
+If you prefer not to install Node.js locally, the included `Dockerfile` and `compose.yaml` run the same commands in a Node 22 container:
+
+```sh
+docker compose run --rm test    # run the test suite
+docker compose run --rm build   # rebuild index.html
+docker compose up serve        # host index.html on http://127.0.0.1:8765/
+```
+
+On Linux, pass your user and group IDs before running the build so the regenerated `index.html` is not owned by root: `DOCKER_UID=$(id -u) DOCKER_GID=$(id -g) docker compose run --rm build`.
+
 The build writes `index.html` at the project root with inline JavaScript and CSS and no external runtime assets. Tests use an independently generated synthetic tree, the compressed tree exported by a physical meter, and a simulated GATT adapter for the bundled app.
 
 ## Run locally

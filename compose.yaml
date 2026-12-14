@@ -1,0 +1,25 @@
+services:
+  # Run the test suite: docker compose run --rm test
+  test:
+    build: .
+    command: node --test
+    volumes:
+      - .:/app:ro
+
+  # Rebuild index.html into the working directory: docker compose run --rm build
+  build:
+    build: .
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    command: node build.mjs
+    volumes:
+      - .:/app
+
+  # Serve the current index.html: docker compose up serve
+  serve:
+    image: python:3-alpine
+    working_dir: /site
+    command: python3 -m http.server 8765 --bind 0.0.0.0
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - .:/site:ro
