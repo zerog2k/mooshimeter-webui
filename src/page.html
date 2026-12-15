@@ -157,13 +157,24 @@
     #summary { margin-top: .45rem; }
     pre { white-space: pre; overflow: auto; max-height: 62vh; background: var(--well); padding: .9rem; border-radius: .4rem; color: #d0e5e1; font-family: var(--mono); }
     .device-info {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-      gap: .7rem 1rem;
-      margin: .9rem 0 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: .2rem .9rem;
+      margin: .6rem 0 0;
+      font-size: .8rem;
     }
-    .device-info dt { color: var(--muted); font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; }
-    .device-info dd { margin: .1rem 0 0; font-family: var(--mono); font-size: .86rem; overflow-wrap: anywhere; }
+    .device-info div { display: flex; align-items: baseline; gap: .35rem; min-width: 0; }
+    .device-info dt { color: var(--muted); font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+    .device-info dd {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: .8rem;
+      max-width: 22ch;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .device-actions { margin-bottom: 1rem; }
     .device-actions summary { cursor: pointer; color: var(--muted); }
     .device-actions summary:hover { color: var(--text); }
@@ -231,22 +242,11 @@
       <p id="diagnostic" class="muted" hidden></p>
       <dl id="device-info" class="device-info" hidden>
         <div><dt>Device</dt><dd id="device-name">—</dd></div>
-        <div><dt>Bluetooth ID</dt><dd id="device-id">—</dd></div>
-        <div><dt>MAC address</dt><dd>Not exposed by Web Bluetooth</dd></div>
-        <div><dt>PCB version</dt><dd id="device-pcb">—</dd></div>
+        <div><dt>PCB</dt><dd id="device-pcb">—</dd></div>
         <div><dt>Battery</dt><dd id="device-battery">—</dd></div>
+        <div><dt>Bluetooth</dt><dd id="device-id" title="Web Bluetooth does not expose the meter’s hardware MAC address; this is a browser-scoped identifier.">—</dd></div>
       </dl>
     </section>
-
-    <details id="device-actions" class="device-actions">
-      <summary>Advanced device actions</summary>
-      <div class="warning-callout">
-        <h3>Shipping mode</h3>
-        <p>Power down the meter’s radio before storage or transport. The meter disconnects and must be woken by hand.</p>
-        <p class="warning-text">This will turn off the radio. You will need to connect the C &amp; Ω terminals to turn the radio back on.</p>
-        <button id="ship-open" type="button" disabled>Enter shipping mode…</button>
-      </div>
-    </details>
 
     <div class="instruments" id="instruments" aria-label="Meter readings">
       <article class="instrument ch1" aria-labelledby="ch1-heading">
@@ -337,6 +337,15 @@
         </div>
         <pre id="tree" aria-label="Configuration nodes" tabindex="0" hidden></pre>
       </section>
+    </details>
+    <details id="device-actions" class="device-actions">
+      <summary>Advanced device actions</summary>
+      <div class="warning-callout">
+        <h3>Shipping mode</h3>
+        <p>Power down the meter’s radio before storage or transport. The meter disconnects and must be woken by hand.</p>
+        <p class="warning-text">This will turn off the radio. You will need to connect the C &amp; Ω terminals to turn the radio back on.</p>
+        <button id="ship-open" type="button" disabled>Enter shipping mode…</button>
+      </div>
     </details>
     <noscript>Enable JavaScript to connect to the meter.</noscript>
   </main>

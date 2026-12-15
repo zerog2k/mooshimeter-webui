@@ -241,6 +241,7 @@ async function openSession(active) {
   active.nodes = nodes;
   active.phase = 'ready';
   infoName.textContent = deviceName;
+  infoName.title = deviceName;
   infoId.textContent = active.device.id || 'Unavailable';
   deviceInfo.hidden = false;
   void loadDeviceDetails(active);
