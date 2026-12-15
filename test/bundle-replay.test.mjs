@@ -144,8 +144,10 @@ test('bundled app verifies a meter, streams readings, changes range, and exports
   try {
     get('connect').click();
     await waitFor(() => get('status').dataset.kind === 'ready', 'verified Config Tree');
-    assert.deepEqual(writes, ['0001', '01804a5c7914']);
+    assert.deepEqual(writes.slice(0, 2), ['0001', '01804a5c7914']);
     assert.match(get('tree').textContent, /CRC32\s+\[U32\]/);
+    await waitFor(() => get('device-battery').textContent === '0.00 V' &&
+      get('device-pcb').textContent === '8', 'device details');
     get('download').click();
     const exported = JSON.parse(await downloaded.text());
     assert.equal(exported.crc32, fixture.crc32);

@@ -34,6 +34,13 @@ const record = element('record');
 const exportCsv = element('export-csv');
 const stats = element('stats');
 const sound = element('continuity-sound');
+const deviceInfo = element('device-info');
+const infoName = element('device-name');
+const infoId = element('device-id');
+const infoPcb = element('device-pcb');
+const infoBattery = element('device-battery');
+const shipOpen = element('ship-open');
+const shipDialog = element('ship-dialog');
 
 const channels = Object.fromEntries(['CH1', 'CH2', 'MATH'].map(channel => {
   const id = channel.toLowerCase();
@@ -101,6 +108,8 @@ function updateButtons() {
   capture.disabled = !controls || state.logging || !state.waveform;
   record.disabled = !plotStats.recording && !session?.live;
   exportCsv.disabled = !plotStats.rows;
+  shipOpen.disabled = !(ready && !session.live && !session.shipping && !setting && !state?.busy && !state?.logging &&
+    session.nodes?.some(node => node.path === 'REBOOT:SHIPMODE'));
 }
 
 function setView(view) {
@@ -128,6 +137,7 @@ function release(active) {
   active.protocol?.close();
   active.transport?.close();
   resetReadings('stale');
+  deviceInfo.hidden = true;
   plot?.gap();
 }
 
@@ -181,7 +191,9 @@ async function openSession(active) {
     },
     onDisconnect: error => {
       if (session !== active) return;
-      if (active.recovering && active.phase !== 'ready') {
+      if (active.shipping) {
+        stop(active, 'Shipping mode enabled. Connect the C & Ω terminals to wake the meter.');
+      } else if (active.recovering && active.phase !== 'ready') {
         active.protocol.close(error);
       } else if (active.live && !document.hidden) {
         reconnect(active);
@@ -228,16 +240,90 @@ async function openSession(active) {
   download.disabled = false;
   active.nodes = nodes;
   active.phase = 'ready';
+  infoName.textContent = deviceName;
+  infoId.textContent = active.device.id || 'Unavailable';
+  deviceInfo.hidden = false;
+  void loadDeviceDetails(active);
   showStatus('Config Tree CRC32 verified by the meter.', 'ready');
-  if (nodes.some(node => node.path === 'PCB_VERSION' && node.id !== null)) {
-    active.idleHeartbeat = setInterval(() => {
+  const heartbeatPath = ['BAT_V', 'PCB_VERSION'].find(path =>
+    nodes.some(node => node.path === path && node.id !== null));
+  if (heartbeatPath) {
+    active.idleHeartbeat = setInterval(async () => {
       if (session !== active || active.meter || document.hidden) return;
-      void active.protocol.read('PCB_VERSION').catch(() => {
+      try {
+        const value = await active.protocol.read(heartbeatPath);
+        if (session === active && heartbeatPath === 'BAT_V') showBattery(value);
+      } catch {
         // The protocol reports the timeout and closes the connection.
-      });
+      }
     }, 8000);
   }
   updateButtons();
+}
+
+function formatBattery(value) {
+  const volts = Number(value);
+  return Number.isFinite(volts) ? volts.toFixed(2) + ' V' : 'Unavailable';
+}
+
+function showBattery(value) {
+  infoBattery.textContent = formatBattery(value);
+}
+
+function loadDeviceDetails(active) {
+  const nodes = active.nodes ?? [];
+  const read = (path, apply) => {
+    if (!nodes.some(node => node.path === path && node.id !== null)) {
+      apply(undefined);
+      return;
+    }
+    active.protocol.read(path).then(value => {
+      if (session === active) apply(value);
+    }).catch(() => {
+      if (session === active) apply(undefined);
+    });
+  };
+  read('PCB_VERSION', value => { infoPcb.textContent = value === undefined ? 'Unavailable' : String(value); });
+  read('BAT_V', value => { infoBattery.textContent = value === undefined ? 'Unavailable' : formatBattery(value); });
+}
+
+function chooserIndex(nodes, parentPath, childPath) {
+  const start = nodes.findIndex(node => node.path === parentPath);
+  if (start < 0) return -1;
+  const depth = nodes[start].depth;
+  let index = 0;
+  for (let i = start + 1; i < nodes.length && nodes[i].depth > depth; i++) {
+    if (nodes[i].depth !== depth + 1) continue;
+    if (nodes[i].path === childPath) return index;
+    index++;
+  }
+  return -1;
+}
+
+async function enterShippingMode() {
+  const active = session;
+  if (!active || active.phase !== 'ready' || active.live || active.controlBusy) return;
+  const index = chooserIndex(active.nodes ?? [], 'REBOOT', 'REBOOT:SHIPMODE');
+  if (index < 0) {
+    showMeasurement('This meter does not offer shipping mode.');
+    return;
+  }
+  active.controlBusy = true;
+  active.shipping = true;
+  updateButtons();
+  showMeasurement('Putting the meter into shipping mode…');
+  try {
+    await active.protocol.write('REBOOT', index);
+    if (session === active) showMeasurement('Shipping mode requested. The meter will disconnect.');
+  } catch (error) {
+    if (session === active) {
+      active.shipping = false;
+      showMeasurement(error.message);
+    }
+  } finally {
+    active.controlBusy = false;
+    if (session === active) updateButtons();
+  }
 }
 
 function reconnect(active) {
@@ -467,6 +553,7 @@ async function stopLive(active) {
   resetReadings('stale');
   plot?.gap();
   setView('strip');
+  void loadDeviceDetails(active);
   showMeasurement('Live readings stopped.');
 }
 
@@ -575,6 +662,12 @@ download.addEventListener('click', () => {
   if (!lastVerified) return;
   const { payload } = lastVerified;
   saveFile('mooshimeter-config-' + payload.crc32 + '.json', 'application/json', JSON.stringify(payload, null, 2) + '\n');
+});
+shipOpen.addEventListener('click', () => shipDialog.showModal());
+shipDialog.addEventListener('close', () => {
+  const confirmed = shipDialog.returnValue === 'ship';
+  shipDialog.returnValue = '';
+  if (confirmed) void enterShippingMode();
 });
 live.addEventListener('click', () => runControl(session?.live ? stopLive : startLive, session?.live ? 'Stopping the live stream…' : 'Reading the meter settings…'));
 for (const channel of ['CH1', 'CH2']) {

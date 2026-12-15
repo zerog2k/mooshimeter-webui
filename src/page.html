@@ -156,6 +156,43 @@
     summary { padding: .8rem 1.25rem; cursor: pointer; font-weight: 650; border-radius: .65rem; }
     #summary { margin-top: .45rem; }
     pre { white-space: pre; overflow: auto; max-height: 62vh; background: var(--well); padding: .9rem; border-radius: .4rem; color: #d0e5e1; font-family: var(--mono); }
+    .device-info {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+      gap: .7rem 1rem;
+      margin: .9rem 0 0;
+    }
+    .device-info dt { color: var(--muted); font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; }
+    .device-info dd { margin: .1rem 0 0; font-family: var(--mono); font-size: .86rem; overflow-wrap: anywhere; }
+    .device-actions { margin-bottom: 1rem; }
+    .device-actions summary { cursor: pointer; color: var(--muted); }
+    .device-actions summary:hover { color: var(--text); }
+    .warning-callout {
+      display: grid;
+      justify-items: start;
+      gap: .55rem;
+      margin-top: .75rem;
+      padding: .9rem 1rem;
+      border: 1px solid #8a5a2b;
+      border-radius: .5rem;
+      background: #2a2015;
+    }
+    .warning-callout h3 { color: var(--math); }
+    .warning-text { color: #ffd9a3; }
+    button.danger { background: #5a2420; border-color: #a05248; color: #ffd8d0; }
+    button.danger:not(:disabled):hover { background: #74302a; }
+    dialog {
+      max-width: min(34rem, calc(100vw - 2rem));
+      padding: 1.25rem;
+      border: 1px solid var(--line);
+      border-radius: .65rem;
+      background: var(--panel);
+      color: var(--text);
+    }
+    dialog::backdrop { background: rgb(0 0 0 / .65); }
+    dialog h2 { margin-bottom: .7rem; }
+    dialog p { margin-bottom: .7rem; }
+    .dialog-actions { justify-content: flex-end; margin-top: 1rem; }
     @media (max-width: 56rem) {
       .instruments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .instrument.math { grid-column: 1 / -1; }
@@ -192,7 +229,24 @@
         <button id="start-live" class="primary" disabled>Start live</button>
       </div>
       <p id="diagnostic" class="muted" hidden></p>
+      <dl id="device-info" class="device-info" hidden>
+        <div><dt>Device</dt><dd id="device-name">—</dd></div>
+        <div><dt>Bluetooth ID</dt><dd id="device-id">—</dd></div>
+        <div><dt>MAC address</dt><dd>Not exposed by Web Bluetooth</dd></div>
+        <div><dt>PCB version</dt><dd id="device-pcb">—</dd></div>
+        <div><dt>Battery</dt><dd id="device-battery">—</dd></div>
+      </dl>
     </section>
+
+    <details id="device-actions" class="device-actions">
+      <summary>Advanced device actions</summary>
+      <div class="warning-callout">
+        <h3>Shipping mode</h3>
+        <p>Power down the meter’s radio before storage or transport. The meter disconnects and must be woken by hand.</p>
+        <p class="warning-text">This will turn off the radio. You will need to connect the C &amp; Ω terminals to turn the radio back on.</p>
+        <button id="ship-open" type="button" disabled>Enter shipping mode…</button>
+      </div>
+    </details>
 
     <div class="instruments" id="instruments" aria-label="Meter readings">
       <article class="instrument ch1" aria-labelledby="ch1-heading">
@@ -286,6 +340,17 @@
     </details>
     <noscript>Enable JavaScript to connect to the meter.</noscript>
   </main>
+  <dialog id="ship-dialog" aria-labelledby="ship-title">
+    <form method="dialog">
+      <h2 id="ship-title">Enter shipping mode?</h2>
+      <p>This will turn off the radio. You will need to connect the C &amp; Ω terminals to turn the radio back on.</p>
+      <p class="muted">The meter will disconnect and any unsaved readings will be lost.</p>
+      <div class="actions dialog-actions">
+        <button value="cancel">Cancel</button>
+        <button id="ship-confirm" class="danger" value="ship">Enter shipping mode</button>
+      </div>
+    </form>
+  </dialog>
   <!-- APP SCRIPT -->
 </body>
 </html>

@@ -8,6 +8,8 @@
 
 A single-file Web Bluetooth meter for Config Tree firmware. Connect to read and verify the tree, then select **Start live** to stream both channels. Use the input and range controls to change acquisition, and the chart controls to inspect or record readings.
 
+When connected, the Connection panel shows the device name, browser-scoped Bluetooth ID (Web Bluetooth does not expose the hardware MAC address), PCB version, and battery voltage. Advanced device actions include shipping mode.
+
 ![Screenshot of the Mooshimeter Web UI](screenshot-webui.png)
 
 **Live demo:** <https://zerog2k.github.io/mooshimeter-webui/>
