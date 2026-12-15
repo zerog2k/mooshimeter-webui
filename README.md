@@ -10,6 +10,8 @@ A single-file Web Bluetooth meter for Config Tree firmware. Connect to read and 
 
 ![Screenshot of the Mooshimeter Web UI](screenshot-webui.png)
 
+**Live demo:** <https://zerog2k.github.io/mooshimeter-webui/>
+
 Numeric displays use three decimal places with aligned signs and decimal points. Hover over a chart trace to see the nearest recorded sample. The **Math options** selector controls the third readout, strip-chart trace, statistics and Math rows in the CSV. Display smoothing defaults to Off. Light (250 ms) and Strong (1 s) use exponential smoothing for numeric readouts and the strip chart. Statistics, CSV, waveform capture, and continuity use the original samples.
 
 - **Real Power** is selected by default. It shows the firmware’s `REAL_PWR` in W with current on CH1 and voltage on CH2.
